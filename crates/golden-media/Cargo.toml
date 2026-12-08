@@ -17,7 +17,7 @@ cuda = ["audio-analysis-transcription/cuda"]
 [dev-dependencies]
 golden-scoring = { path = "../golden-scoring" }
 belief-cli = { path = "../../apps/belief-cli" }
-serde_json = "=1.0.156"
+serde_json = "=1.0.157"
 sha2 = "=0.11.3"
 audio-analysis-transcription = { package = "moenarch-audio-analysis-transcription", git = "https://github.com/moritzbrantner/audio-analysis", rev = "ed52662bfc06c5a4a57de957888606eedfa77a01", features = ["candle", "model-bundles", "pyannote-diarization", "audio-io"] }
 audio-analysis-speakers = { package = "moenarch-audio-analysis-speakers", git = "https://github.com/moritzbrantner/audio-analysis", rev = "ed52662bfc06c5a4a57de957888606eedfa77a01", features = ["pyannote-diarization"] }
