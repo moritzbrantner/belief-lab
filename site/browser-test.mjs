@@ -336,6 +336,52 @@ try {
   if (JSON.stringify(replayedInvestigation) !== JSON.stringify(investigationReport)) throw Error('Version-3 download/reimport did not replay exactly');
 } finally { await investigationPage.close(); }
 await page.locator('#proposition-select').selectOption('effects-2027');
+
+// Decision 1.3.4: the investigator flags a possible context mismatch. While suggested, P is unchanged
+// and marked; accepting adds the scoped propositions and moves the assigned observations onto them.
+let contextReport = JSON.parse(await page.locator('#comparison-json').textContent());
+const pBefore = contextReport.propositions.find((entry) => entry.proposition.id === 'effects-2027');
+const bloggerObservation = pBefore.people.find((person) => person.id === 'blogger-a').observations.find((item) => item.stance === 'endorses');
+const researcherObservation = pBefore.people.find((person) => person.id === 'researcher-b').observations.find((item) => item.stance === 'endorses_negation');
+await page.locator('#context-dimension').selectOption('term_meaning');
+await page.locator('#context-support').selectOption([bloggerObservation.id, researcherObservation.id]);
+await page.getByLabel('Reasoning', {exact:true}).fill('Blogger A counts any measurable effect; Researcher B disputes a clinically meaningful one.');
+await page.getByLabel('First scoped wording').fill('A measurable effect of the intervention lasts through 2027');
+await page.getByLabel('First scope', {exact:true}).fill('Adults who received intervention X in 2026; any measurable effect');
+await page.locator('#context-a-observations').selectOption([bloggerObservation.id]);
+await page.getByLabel('Second scoped wording').fill('A clinically meaningful effect lasts through 2027');
+await page.getByLabel('Second scope', {exact:true}).fill('Adults who received intervention X in 2026; clinically meaningful effect');
+await page.locator('#context-b-observations').selectOption([researcherObservation.id]);
+await page.getByLabel('Revision reason').fill('Flag a possible term-meaning mismatch');
+await page.getByRole('button',{name:'Suggest context distinction'}).click();
+await page.getByRole('status').filter({hasText:'Comparison ready.'}).waitFor();
+contextReport = JSON.parse(await page.locator('#comparison-json').textContent());
+let pView = contextReport.propositions.find((entry) => entry.proposition.id === 'effects-2027');
+if (JSON.stringify(pView.context_review) !== '["context-1"]' || JSON.stringify(pView.people) !== JSON.stringify(pBefore.people) ||
+    contextReport.propositions.some((entry) => entry.proposition.id.startsWith('context-1'))) {
+  throw Error('A suggested context distinction changed the proposition instead of marking it');
+}
+await page.locator('#proposition .context-marker').getByText('context-1', {exact:true}).waitFor();
+await page.getByLabel('Distinction note').fill('Different meanings of a lasting effect');
+await page.getByLabel('Revision reason').fill('Accept the term-meaning distinction');
+await page.getByRole('button',{name:'Accept context-1', exact:true}).click();
+await page.getByRole('status').filter({hasText:'Comparison ready.'}).waitFor();
+contextReport = JSON.parse(await page.locator('#comparison-json').textContent());
+pView = contextReport.propositions.find((entry) => entry.proposition.id === 'effects-2027');
+const measurable = contextReport.propositions.find((entry) => entry.proposition.id === 'context-1-scope-1');
+const distinction = contextReport.context_distinctions[0];
+const pCurrentIds = pView.people.flatMap((person) => person.observations.map((item) => item.id));
+const pHistoryIds = pView.history.at(-1).people.flatMap((person) => person.observations.map((item) => item.id));
+if (distinction.review_status !== 'accepted' || pView.context_review.length || measurable?.scoped_from !== 'context-1' ||
+    measurable.people.find((person) => person.id === 'blogger-a').observations[0]?.passage !== bloggerObservation.passage ||
+    pCurrentIds.includes(bloggerObservation.id) || pCurrentIds.includes(researcherObservation.id) || !pHistoryIds.includes(bloggerObservation.id) ||
+    JSON.stringify(Object.values(distinction.moved_observations).sort()) !== JSON.stringify([bloggerObservation.id, researcherObservation.id].sort())) {
+  throw Error('Accepting a context distinction did not move observations as corrections with history');
+}
+await page.locator('#proposition-select').selectOption('context-1-scope-1');
+await page.locator('#proposition').getByText('by accepted context distinction context-1', {exact:false}).waitFor();
+await page.screenshot({path:resolve(root, '../context-review.png'),fullPage:true});
+await page.locator('#proposition-select').selectOption('effects-2027');
 await page.getByText('Inspect or import prepared source evidence and attribution annotations', {exact:true}).click();
 const edited = JSON.parse(await page.locator('#attribution-input').inputValue());
 edited.revisions[0].document.assessments[0].confidencePerson.semantics = 'soft_truth';
