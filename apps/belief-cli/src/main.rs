@@ -76,6 +76,9 @@ fn run_command(args: &[String]) -> Result<(), Box<dyn Error>> {
             print_core_demo(run_core_demo()?);
             Ok(())
         }
+        [command, options @ ..] if command == "suggest-relationships" => {
+            run_suggest(SuggestArgs::parse(options)?)
+        }
         [command, options @ ..] if command == "workbench" => {
             workbench::run(execute_local, workbench::Options::parse(options)?)
         }
@@ -431,6 +434,139 @@ impl ExplainOptions {
     }
 }
 
+/// `belief suggest-relationships <project.json> [--tier T | --fixture-scores FILE]
+/// [--profile P] [--policy K=V]... [--min-score X] [--reason TEXT] [--output FILE]`
+#[derive(Debug, PartialEq)]
+struct SuggestArgs {
+    project: PathBuf,
+    tier: Option<String>,
+    fixture_scores: Option<PathBuf>,
+    policy: BTreeMap<String, String>,
+    min_score: f64,
+    reason: Option<String>,
+    output: Option<PathBuf>,
+}
+
+impl SuggestArgs {
+    fn parse(args: &[String]) -> Result<Self, Box<dyn Error>> {
+        let mut parsed = Self {
+            project: PathBuf::new(),
+            tier: None,
+            fixture_scores: None,
+            policy: BTreeMap::new(),
+            min_score: belief_cli::suggest::DEFAULT_MIN_SCORE,
+            reason: None,
+            output: None,
+        };
+        let mut project = None;
+        let mut args = args.iter();
+        while let Some(arg) = args.next() {
+            let mut value = || {
+                args.next()
+                    .cloned()
+                    .ok_or_else(|| app_error(format!("{arg} requires a value")))
+            };
+            match arg.as_str() {
+                "--tier" => parsed.tier = Some(value()?),
+                "--fixture-scores" => parsed.fixture_scores = Some(value()?.into()),
+                "--reason" => parsed.reason = Some(value()?),
+                "--output" => parsed.output = Some(value()?.into()),
+                "--min-score" => {
+                    parsed.min_score = value()?
+                        .parse()
+                        .map_err(|_| app_error("--min-score expects a number"))?
+                }
+                "--profile" => {
+                    insert_policy(&mut parsed.policy, "BELIEF_POLICY_PROFILE", &value()?)?
+                }
+                "--policy" => {
+                    let pair = value()?;
+                    let (key, value) = pair.split_once('=').ok_or_else(|| {
+                        app_error(format!("--policy expects KEY=VALUE, got {pair:?}"))
+                    })?;
+                    if key == "BELIEF_POLICY_PROFILE" {
+                        return Err(app_error("use --profile to select the policy profile"));
+                    }
+                    insert_policy(&mut parsed.policy, key, value)?;
+                }
+                flag if flag.starts_with("--") => {
+                    return Err(app_error(format!(
+                        "unknown suggest-relationships option {flag}"
+                    )))
+                }
+                path => {
+                    if project.replace(PathBuf::from(path)).is_some() {
+                        return Err(app_error("suggest-relationships takes one project file"));
+                    }
+                }
+            }
+        }
+        if parsed.tier.is_some() && parsed.fixture_scores.is_some() {
+            return Err(app_error("use either --tier or --fixture-scores"));
+        }
+        parsed.project = project.ok_or("suggest-relationships requires a project file")?;
+        Ok(parsed)
+    }
+}
+
+fn run_suggest(args: SuggestArgs) -> Result<(), Box<dyn Error>> {
+    use belief_cli::suggest::{suggest_relationships, SuggestOptions};
+    let project = read_input(&args.project)?;
+    let fixture = args
+        .fixture_scores
+        .as_deref()
+        .map(|path| -> Result<BTreeMap<String, f64>, Box<dyn Error>> {
+            Ok(serde_json::from_str(&read_input(path)?)?)
+        })
+        .transpose()?;
+    let tier = parse_tier(args.tier.as_deref().unwrap_or("phone"))?;
+    let provider = match &fixture {
+        Some(_) => "simulated fixture scores".to_owned(),
+        None => format!("SemIf {}", tier.as_str()),
+    };
+    let outcome = suggest_relationships(
+        &project,
+        &SuggestOptions {
+            policy: args.policy,
+            min_score: args.min_score,
+            reason: args
+                .reason
+                .unwrap_or_else(|| format!("Relationship suggestions from {provider}")),
+        },
+        || -> Result<Box<dyn SemanticDecisionEngine>, Box<dyn Error>> {
+            if let Some(scores) = fixture {
+                return Ok(Box::new(belief_cli::decision::FixtureEngine { scores }));
+            }
+            let paths = LocalPaths::default();
+            setup(tier)?;
+            Ok(Box::new(SemifProvider::from_bootstrap(
+                &paths.semif,
+                tier.pin(),
+                SemifBackend::LlamaCpp {
+                    gguf: model_path(tier, &paths.models),
+                    threads: None,
+                },
+            )))
+        },
+    )?;
+    for pair in &outcome.pairs {
+        eprintln!(
+            "{} / {}: {}{}{}",
+            pair.proposition_a,
+            pair.proposition_b,
+            pair.outcome,
+            if pair.detail.is_empty() { "" } else { " — " },
+            pair.detail
+        );
+    }
+    let json = serde_json::to_string_pretty(&outcome.project)?;
+    match &args.output {
+        Some(path) => fs::write(path, format!("{json}\n"))?,
+        None => println!("{json}"),
+    }
+    Ok(())
+}
+
 fn insert_policy(
     policy: &mut BTreeMap<String, String>,
     key: &str,
@@ -494,6 +630,11 @@ Usage:
   cargo run -- workbench            Open a local browser workbench for real models and
                                     saved investigations [--site target/pages] [--data-dir DIR]
   cargo run -- decide <request.json|-> Execute one authorized semantic decision as JSON
+  cargo run -- suggest-relationships <project.json> [--tier <tier> | --fixture-scores <file>]
+                       [--profile <name>] [--policy KEY=VALUE]... [--min-score 0.5]
+                       [--reason <text>] [--output <file>]
+                                    Ask SemIf how unlinked propositions relate and append its
+                                    reviewable suggestions, with receipts, as a new revision
   cargo run -- setup [tier]         Install/update pinned SemIf and download a model
   cargo run -- semantic-demo [tier] Run a real local SemIf-backed decision
   cargo run -- doctor [tier]        Show local prerequisites and setup state

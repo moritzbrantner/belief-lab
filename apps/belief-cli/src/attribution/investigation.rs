@@ -3,6 +3,7 @@
 //! replayed on its own; a relationship never creates, moves or supports a person attribution.
 use super::context::{self, ContextDistinctionInput, ContextDistinctionReport, ContextSnapshot};
 use super::history::{HistoryDocument, HistoryRevision, ReassessedPerson};
+use super::suggestion::{Claimed, ModelReceipt};
 use super::*;
 
 pub const INVESTIGATION_VERSION: u32 = 3;
@@ -61,6 +62,9 @@ struct RelationshipInput {
     /// The earlier relationship this one corrects.
     #[serde(default)]
     supersedes: Option<String>,
+    /// Required exactly when `suggestedBy` is `model`: the decision behind the suggestion.
+    #[serde(default)]
+    receipt: Option<ModelReceipt>,
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -119,6 +123,8 @@ pub struct RelationshipReport {
     pub review_status: String,
     pub review_note: Option<String>,
     pub supersedes: Option<String>,
+    /// The decision behind a model suggestion (`suggested_by` is `model`).
+    pub receipt: Option<ModelReceipt>,
 }
 
 #[derive(Debug, Serialize)]
@@ -228,7 +234,7 @@ pub(super) fn compare_investigation(
         }
     }
 
-    let relationship_history = relationship_history(&document.revisions)?;
+    let relationship_history = relationship_history(&document.revisions, store)?;
     let context = context::review(&document.revisions)?;
     // Only accepting a context distinction moves an observation to another proposition.
     if moved
@@ -362,6 +368,7 @@ fn project(
 
 fn relationship_history(
     revisions: &[InvestigationRevision],
+    store: &InMemoryBeliefStore,
 ) -> Result<Vec<RelationshipSnapshot>, Box<dyn Error>> {
     let mut seen = BTreeMap::<String, RelationshipInput>::new();
     let mut previous = BTreeSet::<String>::new();
@@ -400,10 +407,29 @@ fn relationship_history(
                     link.id
                 )));
             }
-            if !matches!(link.suggested_by.as_str(), "analyst" | "scripted_example") {
-                return Err(invalid(
-                    "suggestedBy must be analyst or scripted_example; model suggestions need their own receipts",
-                ));
+            match (link.suggested_by.as_str(), &link.receipt) {
+                ("model", Some(receipt)) => receipt.validate(
+                    &Claimed {
+                        id: &link.id,
+                        kind: &link.kind,
+                        from: &link.from_proposition_id,
+                        to: &link.to_proposition_id,
+                        has_confidence: link.confidence_relation.is_some(),
+                    },
+                    store,
+                )?,
+                ("model", None) => {
+                    return Err(invalid("a model-suggested relationship needs its receipt"))
+                }
+                ("analyst" | "scripted_example", None) => {}
+                ("analyst" | "scripted_example", Some(_)) => {
+                    return Err(invalid("only a model suggestion carries a receipt"))
+                }
+                _ => {
+                    return Err(invalid(
+                        "suggestedBy must be analyst, scripted_example or model",
+                    ))
+                }
             }
             if !matches!(
                 link.review.status.as_str(),
@@ -451,6 +477,7 @@ fn relationship_history(
                 review_status: link.review.status.clone(),
                 review_note: link.review.note.clone(),
                 supersedes: link.supersedes.clone(),
+                receipt: link.receipt.clone(),
             });
         }
         for link in &snapshot.relationships {
