@@ -6,6 +6,7 @@ pub mod judgments;
 pub mod pipeline;
 pub mod project;
 pub mod render;
+pub mod suggest;
 
 #[cfg(target_arch = "wasm32")]
 mod browser {

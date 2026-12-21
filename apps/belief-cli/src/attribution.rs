@@ -6,12 +6,14 @@ mod context;
 mod dates;
 mod history;
 mod investigation;
+mod suggestion;
 mod view;
 pub use context::{ContextDistinctionReport, ContextSnapshot, ScopeReport};
 pub use history::HistoricalComparison;
 pub use investigation::{
     InvestigationReport, PropositionComparison, RelationshipReport, RelationshipSnapshot,
 };
+pub use suggestion::{ModelReceipt, RELATIONSHIP_OPTIONS, RELATIONSHIP_QUESTION};
 pub use view::{CurrentStance, LastDocumentedStance};
 
 use dates::PartialDate;
