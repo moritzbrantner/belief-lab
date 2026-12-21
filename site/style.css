@@ -24,3 +24,6 @@ fieldset{border:0;padding:0;margin:0;min-width:0}fieldset:disabled{opacity:.7}#r
 
 /* Investigation controls must fit narrow screens; long names wrap instead of widening the page. */
 .toolbar label{min-width:0;max-width:100%}.toolbar select,.toolbar input{max-width:100%;min-width:0}#current-investigation,#storage-status{overflow-wrap:anywhere}
+
+/* Decision 1.3.4: a suggested context distinction stays visible on the proposition it questions. */
+.context-marker{font-weight:600;color:var(--accent)}
