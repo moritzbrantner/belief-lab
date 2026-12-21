@@ -707,6 +707,14 @@ function relationshipCard(view, link, current) {
   appendDetail(details, 'Reasoning', link.reasoning);
   appendDetail(details, 'Confidence (relationship)', score(link.confidence_relation));
   appendDetail(details, 'Suggested by', link.suggested_by.replaceAll('_', ' '));
+  const receipt = link.receipt;
+  if (receipt) {
+    appendDetail(details, 'Model', receipt.provider + ' · ' + receipt.model + ' @ ' + receipt.model_revision + ' (' + receipt.runtime + ')');
+    appendDetail(details, 'Selected option', receipt.selected_option.replaceAll('_', ' ') + ' (A = ' + receipt.proposition_a + ', B = ' + receipt.proposition_b + ')');
+    appendDetail(details, 'Option scores (conditional option probabilities, not confidence)', Object.entries(receipt.scores).map(([id, value]) => id.replaceAll('_', ' ') + ' ' + value.toFixed(3)).join(' · '));
+    appendDetail(details, 'Authorized evidence', receipt.evidence_ids.join(', ') + ' under ' + receipt.policy_profile);
+    appendDetail(details, 'Prompt SHA-256', receipt.prompt_sha256);
+  }
   appendDetail(details, 'Review note', link.review_note);
   if (link.supersedes) appendDetail(details, 'Corrects', link.supersedes);
   card.append(details);

@@ -209,8 +209,12 @@ fn malformed_investigations_are_rejected() {
             Box::new(|d| d["relationships"][0]["kind"] = json!("contradiction")),
         ),
         (
-            "suggestedBy",
+            "needs its receipt",
             Box::new(|d| d["relationships"][0]["suggestedBy"] = json!("model")),
+        ),
+        (
+            "suggestedBy",
+            Box::new(|d| d["relationships"][0]["suggestedBy"] = json!("crowd")),
         ),
         (
             "review.status",

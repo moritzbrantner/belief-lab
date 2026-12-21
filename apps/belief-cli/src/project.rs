@@ -5,6 +5,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
+use belief_policy::PolicyConfig;
 use belief_store::InMemoryBeliefStore;
 use evidence_interchange::ValidatedEvidenceBatch;
 use serde::{Deserialize, Serialize};
@@ -84,6 +85,21 @@ pub fn open_project(
     json: &str,
     policy: &BTreeMap<String, String>,
 ) -> Result<ProjectReport, Box<dyn Error>> {
+    Ok(load_project(json, policy)?.report)
+}
+
+/// A replayed project with the policy and evidence store its analysis used.
+pub(crate) struct LoadedProject {
+    pub project: ProjectDocument,
+    pub policy: PolicyConfig,
+    pub store: InMemoryBeliefStore,
+    pub report: ProjectReport,
+}
+
+pub(crate) fn load_project(
+    json: &str,
+    policy: &BTreeMap<String, String>,
+) -> Result<LoadedProject, Box<dyn Error>> {
     let project: ProjectDocument = serde_json::from_str(json)?;
     if project.schema != PROJECT_SCHEMA || project.schema_version != PROJECT_VERSION {
         return Err(invalid("unsupported investigation project schema/version"));
@@ -152,11 +168,17 @@ pub fn open_project(
             )?)
         }
     };
-    Ok(ProjectReport {
+    let report = ProjectReport {
         report: PROJECT_SCHEMA,
         report_version: PROJECT_VERSION,
-        investigation: project.investigation,
+        investigation: project.investigation.clone(),
         batches,
         comparison,
+    };
+    Ok(LoadedProject {
+        project,
+        policy,
+        store,
+        report,
     })
 }
