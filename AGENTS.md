@@ -63,7 +63,7 @@ General engineering rules (git and merging, commits, testing, ADRs, docs, depend
 
 ## Evidence producers
 
-- Producers are checked out beside this repo under `~/privat/`: `youtube-corpus`, `audio-analysis`, `visual-analysis`, `nlp-stack`. Fix producer-side defects there and update the reference here (DEP-003); never take over producer truth.
+- Producers are checked out beside this repo: `youtube-corpus`, `audio-analysis`, `visual-analysis`, `nlp-stack`. Fix producer-side defects there and update the reference here (DEP-003); never take over producer truth.
 
 ## Done means
 
