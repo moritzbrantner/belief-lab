@@ -79,6 +79,10 @@ test("a broken setting or file is refused and can be corrected", async ({ page }
   await field(page, "Judgment script JSON (optional): File").setInputFiles(
     `${fixtures}/correlated-evidence/judgments.json`,
   );
+  await expect(field(page, "Evidence JSON")).toHaveValue(/^\{\s/);
+  await expect(field(page, "Judgment script JSON (optional)")).toHaveValue(
+    readFileSync(`${fixtures}/correlated-evidence/judgments.json`, "utf8"),
+  );
   await expect(status).toHaveText("Ready to analyze.");
   await analyze.click();
   await expect(status).toHaveText("Analysis complete.");
@@ -89,6 +93,30 @@ test("a broken setting or file is refused and can be corrected", async ({ page }
   await expect(page.getByRole("region", { name: "Beliefs" })).toContainText("No belief");
   await button(page, "Load example").click();
   await expect(page.getByRole("region", { name: "Beliefs" })).toContainText("0.95");
+});
+
+test("two files opened at once are both used", async ({ page }) => {
+  // Reading takes long enough that the second file is chosen before the first one arrives.
+  await page.addInitScript(() => {
+    const read = File.prototype.text;
+    File.prototype.text = async function () {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      return read.call(this);
+    };
+  });
+  await page.goto("./");
+  await expect(page.getByRole("status")).toHaveText("Analysis complete.");
+  const folder = `${fixtures}/correlated-evidence`;
+  await field(page, "Evidence JSON: File").setInputFiles(`${folder}/evidence.json`);
+  await field(page, "Judgment script JSON (optional): File").setInputFiles(
+    `${folder}/judgments.json`,
+  );
+  for (const [name, file] of [
+    ["Evidence JSON", "evidence.json"],
+    ["Judgment script JSON (optional)", "judgments.json"],
+  ] as const) {
+    await expect(field(page, name)).toHaveValue(readFileSync(`${folder}/${file}`, "utf8"));
+  }
 });
 
 test("a result saved by the command line can be opened", async ({ page }) => {

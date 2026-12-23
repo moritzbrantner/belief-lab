@@ -80,8 +80,8 @@ function EvidenceView(props: {
     }
   };
   const edit = (change: Partial<Inputs>) => {
-    if (!inputs) return;
-    setInputs({ ...inputs, ...change });
+    // Built from the latest value: another file or edit may have arrived while a file was read.
+    setInputs((latest) => latest && { ...latest, ...change });
     setReport(undefined);
     setMessage({ key: "ready" });
   };
