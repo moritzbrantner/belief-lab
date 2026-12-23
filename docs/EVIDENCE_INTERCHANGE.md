@@ -158,7 +158,10 @@ producer-owned deterministic transcript export, pinned to youtube-corpus commit
 and checksum. The real CLI golden case and `producer_compatibility` integration
 test exercise parsing, policy admission, exact reference/receipt storage and
 idempotent re-import, entirely offline. No producer payload schemas or algorithms
-are copied. The companion
+are copied. `youtube-corpus-export-v2.json` is the producer's current export of the
+same fixture (schema version 2, producer commit
+`e1730d0dcd901630f4c29842fab7a2b059cb3f6a`) and runs through the same test and its
+own CLI golden case, which shows the declared schema version. The companion
 `philosophy-extractor-export-v1.json` fixture exercises the producer's real
 corpus-core/source-span adapter: representation metadata and source-text segments
 retain native document-search IDs/revisions and independent extraction/segmentation
