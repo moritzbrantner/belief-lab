@@ -1,0 +1,169 @@
+import { readFileSync, readdirSync } from "node:fs";
+
+import type { Page } from "@playwright/test";
+
+import { downloaded, expect, json, test } from "./lab";
+
+const fixtures = "../fixtures/explain";
+const report = async (page: Page) =>
+  JSON.parse((await page.locator("#report").textContent()) || "null") as {
+    inferences: { belief: { value: number } }[];
+  } | null;
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
+
+test("the first example ends in a belief that can be traced and downloaded", async ({ page }) => {
+  await page.goto("./");
+  const status = page.getByRole("status");
+  await expect(status).toHaveText("Analysis complete.");
+  await expect(page.getByRole("region", { name: "Beliefs" })).toContainText("0.95");
+  const shown = await report(page);
+  expect(shown!.inferences[0]!.belief.value).toBe(0.95);
+  await page.getByText("Stored provenance").click();
+  await expect(page.getByRole("region", { name: "Beliefs" })).toContainText(
+    "sha256:demo-source-v1",
+  );
+
+  const file = await downloaded(page, button(page, "Download report"));
+  expect(file.name).toBe("belief-report.json");
+  expect(JSON.parse(file.text)).toEqual(shown);
+  const evidence = await downloaded(page, page.getByRole("link", { name: "Download evidence" }));
+  expect(evidence.text).toBe(readFileSync(`${fixtures}/offline-demo/evidence.json`, "utf8"));
+});
+
+test("every committed example shows the result the command line is tested with", async ({
+  page,
+}) => {
+  for (const example of readdirSync(fixtures)) {
+    const { runs } = JSON.parse(readFileSync(`${fixtures}/${example}/case.json`, "utf8")) as {
+      runs: { name: string }[];
+    };
+    for (const { name } of runs) {
+      await page.goto(`./?example=${example}&run=${name}`);
+      const text = readFileSync(`${fixtures}/${example}/expected/${name}.json`, "utf8");
+      const expected = JSON.parse(text);
+      // The page always names the profile, and one run of the command leaves it to the default.
+      if (expected.policy) {
+        expected.policy.settings.BELIEF_POLICY_PROFILE = expected.policy.profile;
+      }
+      await expect(async () => expect(await report(page)).toEqual(expected)).toPass();
+    }
+  }
+});
+
+test("a broken setting or file is refused and can be corrected", async ({ page }) => {
+  await page.goto("./");
+  const status = page.getByRole("status");
+  const settings = field(page, "Additional BELIEF_* settings (JSON object)");
+  const analyze = button(page, "Analyze evidence");
+  await expect(status).toHaveText("Analysis complete.");
+
+  await settings.fill('{"BELIEF_UNKNOWN":"true"}');
+  await analyze.click();
+  await expect(status).toHaveText("Input rejected");
+  await settings.fill('{"BELIEF_POLICY_PROFILE":"observe_only"}');
+  await analyze.click();
+  await expect(status).toHaveText("Choose the profile using the policy selector.");
+  await settings.fill("[]");
+  await analyze.click();
+  await expect(status).toHaveText("Policy settings must be a JSON object.");
+
+  await settings.fill("{}");
+  await field(page, "Evidence JSON").fill("{");
+  await expect(page.locator("#report")).toBeEmpty();
+  await analyze.click();
+  await expect(status).toHaveText("Input rejected");
+  await field(page, "Evidence JSON: File").setInputFiles(
+    `${fixtures}/correlated-evidence/evidence.json`,
+  );
+  await field(page, "Judgment script JSON (optional): File").setInputFiles(
+    `${fixtures}/correlated-evidence/judgments.json`,
+  );
+  await expect(status).toHaveText("Ready to analyze.");
+  await analyze.click();
+  await expect(status).toHaveText("Analysis complete.");
+  await expect(page.getByRole("region", { name: "Beliefs" })).toContainText("ignored_correlated");
+
+  await field(page, "Policy profile").selectOption("observe_only");
+  await analyze.click();
+  await expect(page.getByRole("region", { name: "Beliefs" })).toContainText("No belief");
+  await button(page, "Load example").click();
+  await expect(page.getByRole("region", { name: "Beliefs" })).toContainText("0.95");
+});
+
+test("a result saved by the command line can be opened", async ({ page }) => {
+  await page.goto("./");
+  await expect(page.getByRole("status")).toHaveText("Analysis complete.");
+  const input = field(page, "Model result JSON");
+  await input.setInputFiles(json({ schema: "something_else" }));
+  await expect(page.locator("#model-result")).toHaveText("Expected belief_semantic_result@1.");
+  await input.setInputFiles(json({ schema: "belief_semantic_result", schemaVersion: 1 }));
+  await expect(page.locator("#model-result")).toContainText('"schemaVersion": 1');
+});
+
+test("the language stays when moving between the translated pages", async ({ page }) => {
+  await page.goto("./");
+  await field(page, "Language").selectOption("es");
+  await expect(button(page, "Analizar evidencia")).toBeVisible();
+  await page.getByRole("link", { name: "Abrir la página de modelos locales" }).click();
+  await expect(button(page, "Ejecutar análisis")).toBeDisabled();
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
+  await page.reload();
+  await expect(field(page, "Idioma")).toHaveValue("es");
+});
+
+test("without a session the local page prepares a request but cannot run it", async ({ page }) => {
+  await page.goto("local/");
+  const status = page.getByRole("status");
+  await expect(status).toContainText("Open the full session URL");
+  await expect(button(page, "Run analysis")).toBeDisabled();
+  await field(page, "Model").selectOption("desktop");
+  await expect(field(page, "Decision request JSON")).toHaveValue(/"tier": "desktop"/);
+  await field(page, "Decision request JSON").fill("{}");
+  await expect(status).toContainText("belief_semantic_request@1");
+});
+
+test("the old address of the people page still opens it", async ({ page }) => {
+  await page.goto("people.html?from=bookmark#place");
+  await expect(page).toHaveURL(/\/belief-lab\/people\/\?from=bookmark#place$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Who believes what?");
+});
+
+test("the page links to the other labs", async ({ page }) => {
+  await page.goto("./");
+  await page.getByRole("button", { name: "Labs" }).click();
+  await expect(
+    page.getByRole("dialog", { name: "Labs" }).getByRole("link", { name: /Cloth Lab/ }),
+  ).toHaveAttribute("href", "https://moritzbrantner.github.io/cloth-lab/");
+});
+
+test("charts are drawn and agree with their tables", async ({ page }) => {
+  await page.goto("benchmarks/");
+  await expect(page.locator("main polyline")).toHaveCount(7);
+  for (const line of await page.locator("main polyline").all()) {
+    await expect(line).not.toHaveCSS("stroke", "none");
+  }
+  const attribution = page.getByRole("region", { name: "Attribution" });
+  const last = attribution.getByRole("row").last().getByRole("cell");
+  await attribution.getByRole("slider").press("End");
+  const legend = attribution.locator("figcaption");
+  const [threshold, found, partial, , wrong] = await last.allInnerTexts();
+  await expect(legend).toContainText(`Threshold ${threshold}`);
+  for (const [name, value] of [
+    ["Found", found],
+    ["Found in part", partial],
+    ["False", wrong],
+  ]) {
+    await expect(legend).toContainText(`${name} ${value}`);
+  }
+
+  const history = page.getByRole("region", { name: "History" });
+  const bytes = history.locator("figure").first();
+  await bytes.getByRole("slider").press("End");
+  const largest = history.getByRole("row").filter({ has: page.getByText("80", { exact: true }) });
+  await expect(largest).toHaveCount(2);
+  for (const row of await largest.all()) {
+    const cells = await row.getByRole("cell").allInnerTexts();
+    await expect(bytes.locator("figcaption")).toContainText(cells[4]!);
+  }
+});

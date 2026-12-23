@@ -1,7 +1,7 @@
 # Agent Instructions
 
 Provenance-first experiments for turning heterogeneous evidence into explainable beliefs.
-Rust workspace with a thin static WebAssembly workbench; `cargo run` executes a deterministic offline demo of the full evidence → judgment → policy → inference → store → explanation path.
+Rust workspace with a static Next.js site that runs the same Rust code as WebAssembly; `cargo run` executes a deterministic offline demo of the full evidence → judgment → policy → inference → store → explanation path.
 
 ## Read first
 
@@ -31,6 +31,12 @@ cargo fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 cargo run --quiet        # offline demo; CI runs it, must stay green without network or models
+scripts/performance.py check   # exact work counts; `update` only after an intended change
+
+# Site (Bun, wasm-bindgen-cli 0.2.130, Rust target wasm32-unknown-unknown)
+scripts/build-pages.sh                        # WebAssembly, dependencies and the site in web/out
+cd web && bun run check                       # format, lint, types, unit tests, build
+cd web && bun run test:browser --workers=2    # desktop, phone and the native workbench
 
 # See what the pipeline does for an input instead of reading the code (offline, deterministic):
 cargo run -q -- explain <evidence.json> [--judgments <script.json>] [--profile <name>] \
@@ -67,9 +73,18 @@ General engineering rules (git and merging, commits, testing, ADRs, docs, depend
 
 ## Done means
 
-- Format, Clippy, `cargo test --workspace` and `cargo run --quiet` pass.
+- Format, Clippy, `cargo test --workspace`, `cargo run --quiet` and `scripts/performance.py check` pass.
+- After a change in `web/` or in what it shows: `bun run check` and `bun run test:browser` pass.
 - The relevant `docs/*.md` is updated when semantics or boundaries change.
 
-## Workbench
+## Site and workbench
 
-`apps/belief-cli` exposes the shared application library used by the native CLI and WebAssembly. `site/` is the thin browser UI; `scripts/build-pages.sh` builds the deployable site and copies downloadable examples. `npm --prefix site test` runs real browser acceptance after building. See `docs/WORKBENCH.md`.
+`web/` is a Next.js static export with `@moritzbrantner/ui`, `charts` and `tables`. Use their components instead of own CSS. The framework builds every page; never add an own page build. `cargo run -- workbench` serves the same build from `web/out` and adds local models and file storage.
+
+- Rust decides. TypeScript builds requests and shows reports; it never repeats a policy, inference or attribution rule.
+- Pages read committed files (`fixtures/explain/`, `examples/`, `.performance/`) at build time. Never copy a number or an example into `web/`.
+- `/`, `/people/` and `/local/` keep their addresses, and `/people.html` keeps forwarding to `/people/`. Evidence and Local model exist in English, German and Spanish, so a new text there needs all three.
+- `web/test/journeys/model.ts` describes what a visitor can do. A new page or control needs a line there.
+- Label scripted judgments as scripted. A scripted score is never a model result.
+
+See `docs/WORKBENCH.md`.

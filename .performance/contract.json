@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 2,
+  "suite": "belief-lab/history-cost",
+  "description": "What it costs to keep the full history of an investigation. Every value is a count or a serialized size and must equal the committed results exactly.",
+  "scenarios": [
+    {
+      "id": "record",
+      "kind": "scaling",
+      "description": "Every revision adds one statement of the same person.",
+      "dimensions": {
+        "revisions": "5+10+20+40+80"
+      },
+      "correctnessEvidence": [
+        "every revision passes the current import, policy and attribution rules"
+      ],
+      "metrics": [
+        {
+          "name": "checked_observations",
+          "unit": "observations",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        },
+        {
+          "name": "project_bytes",
+          "unit": "bytes",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        },
+        {
+          "name": "report_bytes",
+          "unit": "bytes",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        }
+      ]
+    },
+    {
+      "id": "correct",
+      "kind": "scaling",
+      "description": "Every revision replaces the statement of the revision before.",
+      "dimensions": {
+        "revisions": "5+10+20+40+80"
+      },
+      "correctnessEvidence": [
+        "every revision passes the current import, policy and attribution rules"
+      ],
+      "metrics": [
+        {
+          "name": "checked_observations",
+          "unit": "observations",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        },
+        {
+          "name": "project_bytes",
+          "unit": "bytes",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        },
+        {
+          "name": "report_bytes",
+          "unit": "bytes",
+          "direction": "lower",
+          "signal": "operation-count",
+          "blocking": true
+        }
+      ]
+    }
+  ]
+}

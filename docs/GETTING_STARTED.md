@@ -117,7 +117,7 @@ Once the pinned checkout, virtual environment, setup receipt, and model are pres
 
 ## Interactive local models
 
-Run `cargo run -- workbench` and open its printed URL. Choose a model and run the preloaded request, or upload a request file. The executable includes the UI; no Node installation or site build is required. The first model analysis prepares the selected pinned model and provider. The scripted provider works offline. See [Workbench](WORKBENCH.md) for details.
+Build the site once with `scripts/build-pages.sh`, run `cargo run -- workbench` and open its printed URL. Choose a model and run the preloaded request, or upload a request file. The first model analysis prepares the selected pinned model and provider. The scripted provider works offline. See [Workbench](WORKBENCH.md) for details.
 
 ## File-driven semantic scoring and browser examples
 

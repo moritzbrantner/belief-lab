@@ -1,15 +1,17 @@
-//! A session-scoped loopback UI over the existing one-decision operation, plus the person-belief
-//! investigation pages with their saved investigations stored as files on this computer.
+//! A session-scoped loopback server for the built site. It adds what GitHub Pages cannot offer:
+//! decisions by a model on this computer and investigations saved as files.
 use axum::{
     body::to_bytes,
     extract::{Path as UrlPath, Request, State},
     http::{HeaderMap, StatusCode},
-    response::{IntoResponse, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::{get, post},
     Json, Router,
 };
+use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use belief_cli::decision::{Failure, MAX_INPUT_BYTES};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{
@@ -19,11 +21,13 @@ use std::sync::{
 use std::time::Duration;
 
 type Execute = fn(&str) -> Result<Value, Failure>;
+/// The address prefix the site is built for, the same as on GitHub Pages.
+const BASE: &str = "/belief-lab/";
 const MAX_PROJECT_BYTES: usize = 4 * MAX_INPUT_BYTES;
 
-/// Where the built investigation pages and the saved investigations live.
+/// Where the built site and the saved investigations live.
 pub struct Options {
-    /// The output of `scripts/build-pages.sh`; the investigation pages need its WASM bundle.
+    /// The output of `scripts/build-pages.sh`.
     pub site: PathBuf,
     pub data_dir: PathBuf,
 }
@@ -31,7 +35,7 @@ pub struct Options {
 impl Options {
     pub fn parse(args: &[String]) -> Result<Self, String> {
         let mut options = Self {
-            site: PathBuf::from("target/pages"),
+            site: PathBuf::from("web/out"),
             data_dir: default_data_dir().ok_or("no home directory; pass --data-dir")?,
         };
         let mut args = args.iter();
@@ -102,42 +106,11 @@ pub fn run(execute: Execute, options: Options) -> Result<(), Box<dyn std::error:
             data_dir: Arc::new(options.data_dir),
         };
         let app = Router::new()
-            .route("/", get(index))
-            .route(
-                "/local.js",
-                get(|| async {
-                    asset("text/javascript", include_str!("../../../site/local.js"))
-                }),
-            )
-            .route(
-                "/local-translations.js",
-                get(|| async {
-                    asset("text/javascript", include_str!("../../../site/local-translations.js"))
-                }),
-            )
-            .route(
-                "/style.css",
-                get(|| async {
-                    asset("text/css", include_str!("../../../site/style.css"))
-                }),
-            )
-            .route(
-                "/example.json",
-                get(|| async {
-                    asset("application/json", include_str!("../../../examples/decisions/preference.json"))
-                }),
-            )
-            .route(
-                "/fixture.json",
-                get(|| async {
-                    asset("application/json", include_str!("../../../examples/decisions/fixture.json"))
-                }),
-            )
+            .route("/", get(|| async { Redirect::temporary("/belief-lab/local/") }))
+            .route("/people.html", get(|| async { Redirect::temporary("/belief-lab/people/") }))
+            .route(BASE, get(site_index))
+            .route("/belief-lab/{*path}", get(site_file))
             .route("/api/decide", post(decide))
-            .route("/people.html", get(site_page))
-            .route("/people.js", get(site_script))
-            .route("/pkg/{file}", get(site_package))
-            .route("/examples/person-attributions/{file}", get(site_example))
             .route("/api/investigations", get(list_investigations))
             .route(
                 "/api/investigations/{id}",
@@ -150,12 +123,15 @@ pub fn run(execute: Execute, options: Options) -> Result<(), Box<dyn std::error:
                 guard_host,
             ))
             .with_state(session.clone());
-        println!("http://{authority}/#token={token}");
+        println!("http://{authority}{BASE}local/#token={token}");
         io::stdout().flush()?;
         eprintln!(
-            "Investigations: http://{authority}/people.html#token={token} (saved in {})",
+            "Investigations: http://{authority}{BASE}people/#token={token} (saved in {})",
             session.data_dir.display()
         );
+        if !session.site.join("index.html").is_file() {
+            eprintln!("{}", missing(&session.site));
+        }
         eprintln!("Local model workbench is ready. Open the URL above. Press Ctrl+C to stop. Model setup runs only when you submit a request.");
         // The session intentionally lasts until the user stops the CLI. All model work is
         // awaited; the established provider deadline bounds scoring after acquisition.
@@ -164,24 +140,6 @@ pub fn run(execute: Execute, options: Options) -> Result<(), Box<dyn std::error:
     Ok(())
 }
 
-async fn index() -> Response {
-    asset(
-        "text/html; charset=utf-8",
-        include_str!("../../../site/local.html"),
-    )
-}
-fn asset(kind: &'static str, body: &'static str) -> Response {
-    (
-        [
-            ("content-type", kind),
-            ("cache-control", "no-store"),
-            ("referrer-policy", "no-referrer"),
-            ("x-content-type-options", "nosniff"),
-            ("content-security-policy", "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"),
-        ],
-        body,
-    ).into_response()
-}
 fn failure(status: StatusCode, code: &'static str, message: impl std::fmt::Display) -> Response {
     (
         status,
@@ -299,71 +257,95 @@ fn session_failure(session: &Session, headers: &HeaderMap, write: bool) -> Optio
     })
 }
 
-fn site_asset(session: &Session, relative: &str, kind: &'static str) -> Response {
-    match std::fs::read(session.site.join(relative)) {
-        Ok(body) => (
-            [
-                ("content-type", kind),
-                ("cache-control", "no-store"),
-                ("referrer-policy", "no-referrer"),
-                ("x-content-type-options", "nosniff"),
-                // The investigation pages run the shared Rust attribution code as WebAssembly.
-                ("content-security-policy", "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"),
-            ],
-            body,
-        )
-            .into_response(),
-        Err(_) => failure(
-            StatusCode::NOT_FOUND,
-            "site_not_built",
-            format!(
-                "{} is missing; build the pages with scripts/build-pages.sh or pass --site",
-                session.site.join(relative).display()
-            ),
-        ),
+async fn site_index(State(session): State<Session>) -> Response {
+    site_asset(&session, "")
+}
+async fn site_file(State(session): State<Session>, UrlPath(path): UrlPath<String>) -> Response {
+    site_asset(&session, &path)
+}
+
+fn missing(path: &Path) -> String {
+    format!(
+        "{} is missing; build the site with scripts/build-pages.sh or pass --site",
+        path.display()
+    )
+}
+
+/// Serves one file of the built site. A path that ends in a slash is a page.
+fn site_asset(session: &Session, path: &str) -> Response {
+    let page = path.is_empty() || path.ends_with('/');
+    if !path.trim_end_matches('/').split('/').all(plain_name) && !path.is_empty() {
+        return failure(StatusCode::NOT_FOUND, "not_found", "unknown page");
     }
+    let mut file = session.site.join(path);
+    if page {
+        file.push("index.html");
+    }
+    let Ok(body) = std::fs::read(&file) else {
+        return if session.site.join("index.html").is_file() {
+            failure(StatusCode::NOT_FOUND, "not_found", "unknown page")
+        } else {
+            failure(
+                StatusCode::NOT_FOUND,
+                "site_not_built",
+                missing(&session.site),
+            )
+        };
+    };
+    let kind = content_type(&file);
+    let scripts = if kind.starts_with("text/html") {
+        inline_scripts(&String::from_utf8_lossy(&body))
+    } else {
+        String::new()
+    };
+    let policy = format!(
+        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'{scripts}; \
+         style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; \
+         base-uri 'none'; form-action 'none'"
+    );
+    (
+        [
+            ("content-type", kind),
+            ("cache-control", "no-store"),
+            ("referrer-policy", "no-referrer"),
+            ("x-content-type-options", "nosniff"),
+            ("content-security-policy", policy.as_str()),
+        ],
+        body,
+    )
+        .into_response()
 }
 
-/// Only plain file names from the built site; no separators or parent references.
-fn plain_file(file: &str) -> bool {
-    !file.is_empty()
-        && !file.starts_with('.')
-        && file
+/// The hash of every inline script the build wrote into a page, so that only those can run.
+fn inline_scripts(html: &str) -> String {
+    html.split("<script")
+        .skip(1)
+        .filter_map(|part| part.split_once('>'))
+        .filter_map(|(_, rest)| rest.split_once("</script"))
+        .filter(|(script, _)| !script.is_empty())
+        .map(|(script, _)| format!(" 'sha256-{}'", BASE64.encode(Sha256::digest(script))))
+        .collect()
+}
+
+/// Only plain names; no parent references, hidden files or separators of any platform.
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name
             .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-' | b'~'))
 }
 
-fn kind_of(file: &str) -> &'static str {
-    match Path::new(file).extension().and_then(|value| value.to_str()) {
+fn content_type(file: &Path) -> &'static str {
+    match file.extension().and_then(|value| value.to_str()) {
+        Some("html") => "text/html; charset=utf-8",
         Some("js") => "text/javascript",
+        Some("css") => "text/css",
         Some("wasm") => "application/wasm",
         Some("json") => "application/json",
-        Some("ts") => "text/plain",
+        Some("txt" | "md") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
-}
-
-async fn site_page(State(session): State<Session>) -> Response {
-    site_asset(&session, "people.html", "text/html; charset=utf-8")
-}
-async fn site_script(State(session): State<Session>) -> Response {
-    site_asset(&session, "people.js", "text/javascript")
-}
-async fn site_package(State(session): State<Session>, UrlPath(file): UrlPath<String>) -> Response {
-    if !plain_file(&file) {
-        return failure(StatusCode::NOT_FOUND, "not_found", "unknown asset");
-    }
-    site_asset(&session, &format!("pkg/{file}"), kind_of(&file))
-}
-async fn site_example(State(session): State<Session>, UrlPath(file): UrlPath<String>) -> Response {
-    if !plain_file(&file) {
-        return failure(StatusCode::NOT_FOUND, "not_found", "unknown asset");
-    }
-    site_asset(
-        &session,
-        &format!("examples/person-attributions/{file}"),
-        kind_of(&file),
-    )
 }
 
 fn project_path(session: &Session, id: &str) -> Option<PathBuf> {
