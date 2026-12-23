@@ -40,7 +40,9 @@ export function Panel(props: {
           {description ? <SurfaceDescription>{description}</SurfaceDescription> : null}
         </SurfaceHeader>
       ) : null}
-      <SurfaceContent className={`grid min-w-0 gap-4 ${title ? "pt-4" : ""}`}>{children}</SurfaceContent>
+      <SurfaceContent className={`grid min-w-0 gap-4 ${title ? "pt-4" : ""}`}>
+        {children}
+      </SurfaceContent>
     </Surface>
   );
 }
