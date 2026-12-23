@@ -25,8 +25,6 @@ use std::process::ExitCode;
 
 const DECISIONS_FILE: &str = "stance-decisions.json";
 const DECISIONS_SCHEMA: &str = "belief_stance_decisions";
-/// `-ngl` for llama-server: offload every layer the installed build can.
-const ALL_GPU_LAYERS: u32 = 99;
 
 #[derive(Debug, PartialEq)]
 struct Options {
@@ -46,9 +44,10 @@ struct Options {
 /// Which decision engine reads the stance. Both serve the same pinned GGUF tiers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Engine {
-    /// The pinned SemIf adapter on the CPU (the default).
+    /// The pinned SemIf adapter on the CPU.
     Semif,
-    /// Option-letter readout from a local `llama-server`, on the GPU when its build has one.
+    /// Option-letter readout from a local `llama-server`, on the GPU when its build has one
+    /// (the default: same pinned model and prompt as SemIf, owner decision 2026-12-23).
     LlamaServer,
 }
 
@@ -64,12 +63,12 @@ impl Engine {
 impl Options {
     fn parse(args: &[String]) -> Result<Self, Box<dyn Error>> {
         let mut paths = BTreeMap::<&str, PathBuf>::new();
-        let mut tier = SemifModelTier::HighMemory;
+        let mut tier = SemifModelTier::Workstation;
         let mut policy = BTreeMap::new();
         let mut min_option_score = DEFAULT_MIN_OPTION_SCORE;
         let mut threads = None;
         let mut stored_only = false;
-        let mut engine = Engine::Semif;
+        let mut engine = Engine::LlamaServer;
         let mut args = args.iter();
         while let Some(arg) = args.next() {
             let mut value = |what: &str| {
@@ -303,7 +302,10 @@ fn propose(options: &Options) -> Result<Result<(), Rejected>, Box<dyn Error>> {
                 "Starting llama-server with {}...",
                 options.tier.pin().gguf_file
             );
-            let server = _server.insert(LlamaServer::start(&gguf, ALL_GPU_LAYERS)?);
+            let server = _server.insert(LlamaServer::start(
+                &gguf,
+                &options.out.join("llama-server-readout.log"),
+            )?);
             Box::new(LlamaReadout::connect(server.address, options.tier.pin())?)
         }
     };
@@ -403,7 +405,15 @@ mod tests {
     #[test]
     fn options_default_to_the_strongest_pinned_tier_and_no_ambient_policy() {
         let options = parse(&PATHS).unwrap();
-        assert_eq!(options.tier, SemifModelTier::HighMemory);
+        assert_eq!(options.tier, SemifModelTier::Workstation);
+        assert_eq!(options.engine, Engine::LlamaServer);
+        assert_eq!(
+            parse(&[&PATHS[..], &["--engine", "semif"]].concat())
+                .unwrap()
+                .engine,
+            Engine::Semif
+        );
+        assert!(parse(&[&PATHS[..], &["--engine", "other"]].concat()).is_err());
         assert!(
             options.policy.is_empty(),
             "no profile unless --profile is given"

@@ -270,7 +270,7 @@ def stance_golden(root: Path, out: Path, action: str, engine: str | None = None)
     return command(args + ([engine] if engine else []), cwd=root)
 
 
-def propose_command(out: Path, tier: str, threads: str | None, engine: str = "semif") -> list[str]:
+def propose_command(out: Path, tier: str, threads: str | None, engine: str = "llama-server") -> list[str]:
     """The product command: the same `belief propose` any prepared source uses."""
     args = [
         "cargo", "run", "--release", "--quiet", "-p", "belief-cli", "--", "propose",
@@ -286,7 +286,7 @@ def propose_command(out: Path, tier: str, threads: str | None, engine: str = "se
     return args + (["--threads", threads] if threads else [])
 
 
-def stance_stage(root: Path, out: Path, tier: str, engine_name: str = "semif") -> None:
+def stance_stage(root: Path, out: Path, tier: str, engine_name: str = "llama-server") -> None:
     """Stage 4b: stance decisions → proposals → score against the golden file."""
     if stance_golden(root, out, "prepare"):
         raise PipelineError("could not prepare the stance inputs from the golden file and candidates")
@@ -346,8 +346,8 @@ def run_pipeline(
     replay_only: bool,
     api_dir: Path | None,
     gpu: bool = False,
-    tier: str = "high-memory",
-    engine: str = "semif",
+    tier: str = "workstation",
+    engine: str = "llama-server",
     baseline: bool = False,
 ) -> None:
     required_tool("cargo")
@@ -420,16 +420,16 @@ def main() -> int:
     parser.add_argument("--api-dir", type=Path, help="existing checkout of the exact pinned proposition-api commit")
     parser.add_argument(
         "--stance-tier",
-        default="high-memory",
-        choices=("phone", "desktop", "high-memory"),
-        help="pinned model tier that decides stance (default: high-memory, Qwen3.5-4B)",
+        default="workstation",
+        choices=("phone", "desktop", "high-memory", "workstation"),
+        help="pinned model tier that decides stance (default: workstation, Qwen3.5-9B)",
     )
     parser.add_argument(
         "--stance-engine",
-        default="semif",
+        default="llama-server",
         choices=("semif", "llama-server"),
-        help="decision engine: the pinned SemIf adapter on the CPU (default, hours for this recording) "
-        "or option-letter readout from a local llama-server serving the same pinned GGUF (minutes on a GPU)",
+        help="decision engine: option-letter readout from a local llama-server serving the pinned GGUF "
+        "(default, minutes on a GPU) or the pinned SemIf adapter on the CPU (hours for this recording)",
     )
     parser.add_argument(
         "--claim-similarity-baseline",

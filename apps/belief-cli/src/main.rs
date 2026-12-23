@@ -591,7 +591,7 @@ fn read_input(path: &Path) -> Result<String, Box<dyn Error>> {
 fn parse_tier(value: &str) -> Result<SemifModelTier, Box<dyn Error>> {
     SemifModelTier::parse(value).ok_or_else(|| {
         app_error(format!(
-            "unknown model tier {value:?}; use phone, desktop, or high-memory"
+            "unknown model tier {value:?}; use phone, desktop, high-memory, or workstation"
         ))
     })
 }
@@ -652,7 +652,7 @@ Usage:
   cargo run -- help                 Show this help
 
 Profiles: observe_only (default), semantic_research, multimodal_research
-Model tiers: phone (default), desktop, high-memory"
+Model tiers: phone (default), desktop, high-memory, workstation (default of propose)"
     );
 }
 

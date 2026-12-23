@@ -145,7 +145,7 @@ class GoldenPipelineTests(unittest.TestCase):
         # Each run prepares the inputs and replays the stored decisions of the requested engine.
         self.assertEqual(
             [call.args[2:] for call in stance_golden.call_args_list],
-            [("prepare",), ("score", "semif:high-memory")] * 2,
+            [("prepare",), ("score", "llama-server:workstation")] * 2,
         )
 
     @patch.object(stage, "stance_golden", return_value=0)
@@ -173,21 +173,21 @@ class GoldenPipelineTests(unittest.TestCase):
         self.assertEqual(propose[propose.index("--tier") + 1], "desktop")
         self.assertEqual(propose[propose.index("--profile") + 1], "semantic_research")
         self.assertEqual(propose[propose.index("--out") + 1], str(self.out))
-        self.assertEqual(propose[propose.index("--engine") + 1], "semif")
-        self.assertEqual(stance_golden.call_args.args[2:], ("score", "semif:desktop"))
+        self.assertEqual(propose[propose.index("--engine") + 1], "llama-server")
+        self.assertEqual(stance_golden.call_args.args[2:], ("score", "llama-server:desktop"))
 
     @patch.object(stage, "stance_golden", side_effect=[0, 1, 0])
     @patch.object(stage, "command", return_value=0)
     def test_the_stance_engine_is_selectable_and_keys_the_stored_decisions(self, command, stance_golden):
         self.stage13()
         self.candidates()
-        stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None, engine="llama-server")
+        stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None, engine="semif")
         propose = command.call_args.args[0]
-        self.assertEqual(propose[propose.index("--engine") + 1], "llama-server")
+        self.assertEqual(propose[propose.index("--engine") + 1], "semif")
         # Decisions stored by another engine never count as this engine's run.
         self.assertEqual(
             [call.args[2:] for call in stance_golden.call_args_list[1:]],
-            [("score", "llama-server:high-memory")] * 2,
+            [("score", "semif:workstation")] * 2,
         )
 
     @patch.object(stage, "stance_golden", side_effect=[0, 1])

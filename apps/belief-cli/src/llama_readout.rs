@@ -289,26 +289,33 @@ pub struct LlamaServer {
 
 impl LlamaServer {
     /// Starts `llama-server` from `PATH` on a free loopback port and waits until it is healthy.
-    /// `gpu_layers` is passed as `-ngl`; a build without a GPU backend ignores it.
-    pub fn start(gguf: &Path, gpu_layers: u32) -> Result<Self, DecisionEngineError> {
+    /// The number of GPU layers is left to the server, which fits the model to the free device
+    /// memory; a model larger than that memory runs partly on the CPU. The server's output goes
+    /// to `log`.
+    pub fn start(gguf: &Path, log: &Path) -> Result<Self, DecisionEngineError> {
         let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .and_then(|listener| listener.local_addr())
             .map_err(|error| engine_error("port", error))?
             .port();
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let output = std::fs::File::create(log).map_err(|error| engine_error("log", error))?;
+        let errors = output
+            .try_clone()
+            .map_err(|error| engine_error("log", error))?;
         let process = Command::new("llama-server")
             .arg("-m")
             .arg(gguf)
             .args(["--host", "127.0.0.1", "--port", &port.to_string()])
-            .args(["-ngl", &gpu_layers.to_string(), "-c", "8192"])
-            .args(["--jinja", "--no-webui"])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
+            .args(["-c", "8192", "--jinja", "--no-webui"])
+            .stdout(Stdio::from(output))
+            .stderr(Stdio::from(errors))
             .spawn()
             .map_err(|error| {
                 engine_error(
                     "start",
-                    format!("{error} (install a llama.cpp release and put llama-server on PATH)"),
+                    format!(
+                        "{error} (put a llama.cpp release's llama-server on PATH, or use --engine semif)"
+                    ),
                 )
             })?;
         let mut server = Self { process, address };
@@ -319,13 +326,19 @@ impl LlamaServer {
                 .try_wait()
                 .map_err(|error| engine_error("start", error))?
             {
-                return Err(engine_error("start", format!("exited with {status}")));
+                return Err(engine_error(
+                    "start",
+                    format!("exited with {status}; see {}", log.display()),
+                ));
             }
             if get(address, "/health").is_ok_and(|health| health["status"] == "ok") {
                 return Ok(server);
             }
             if started.elapsed() > START_LIMIT {
-                return Err(engine_error("start", "did not become healthy in time"));
+                return Err(engine_error(
+                    "start",
+                    format!("did not become healthy in time; see {}", log.display()),
+                ));
             }
             std::thread::sleep(Duration::from_millis(500));
         }
