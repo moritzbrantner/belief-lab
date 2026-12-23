@@ -1,0 +1,82 @@
+[
+  {
+    "id": "record",
+    "results": [
+      {
+        "checked_observations": 35,
+        "current_observations": 9,
+        "project_bytes": 15812,
+        "report_bytes": 34471,
+        "revisions": 5
+      },
+      {
+        "checked_observations": 95,
+        "current_observations": 14,
+        "project_bytes": 35797,
+        "report_bytes": 86387,
+        "revisions": 10
+      },
+      {
+        "checked_observations": 290,
+        "current_observations": 24,
+        "project_bytes": 93167,
+        "report_bytes": 244902,
+        "revisions": 20
+      },
+      {
+        "checked_observations": 980,
+        "current_observations": 44,
+        "project_bytes": 277507,
+        "report_bytes": 781016,
+        "revisions": 40
+      },
+      {
+        "checked_observations": 3560,
+        "current_observations": 84,
+        "project_bytes": 924587,
+        "report_bytes": 2729612,
+        "revisions": 80
+      }
+    ]
+  },
+  {
+    "id": "correct",
+    "results": [
+      {
+        "checked_observations": 25,
+        "current_observations": 5,
+        "project_bytes": 13616,
+        "report_bytes": 27321,
+        "revisions": 5
+      },
+      {
+        "checked_observations": 50,
+        "current_observations": 5,
+        "project_bytes": 25636,
+        "report_bytes": 53877,
+        "revisions": 10
+      },
+      {
+        "checked_observations": 100,
+        "current_observations": 5,
+        "project_bytes": 49676,
+        "report_bytes": 106998,
+        "revisions": 20
+      },
+      {
+        "checked_observations": 200,
+        "current_observations": 5,
+        "project_bytes": 97756,
+        "report_bytes": 213240,
+        "revisions": 40
+      },
+      {
+        "checked_observations": 400,
+        "current_observations": 5,
+        "project_bytes": 193916,
+        "report_bytes": 425723,
+        "revisions": 80
+      }
+    ]
+  }
+]

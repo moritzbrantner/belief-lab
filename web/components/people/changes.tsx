@@ -9,7 +9,6 @@ import {
   TabsList,
   TabsTrigger,
 } from "@moritzbrantner/ui/components/stable/tabs";
-import { Surface, SurfaceHeader, SurfaceTitle } from "@moritzbrantner/ui/shell";
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import {
@@ -47,6 +46,7 @@ import {
 } from "../fields";
 import { ContextCard, RelationshipCard } from "./cards";
 import type { InvestigationLab } from "./use-investigation";
+import { Panel } from "../panel";
 
 type Tab = "record" | "reassess" | "relate" | "context";
 type Correction = { of: "observation" | "link" | "context"; id: string; investigation?: string };
@@ -329,10 +329,7 @@ type Part = { lab: InvestigationLab; changes: ChangesState };
 
 export function Changes({ lab, changes }: Part) {
   return (
-    <Surface aria-label="Changes" className="grid min-w-0 gap-4">
-      <SurfaceHeader>
-        <SurfaceTitle>Add or correct a source-backed position</SurfaceTitle>
-      </SurfaceHeader>
+    <Panel name="Changes" title="Add or correct a source-backed position">
       <TextField
         label="Revision reason"
         placeholder="Why are you changing these annotations?"
@@ -341,7 +338,7 @@ export function Changes({ lab, changes }: Part) {
         ref={changes.reasonInput}
       />
       <Tabs value={changes.tab} onValueChange={(tab) => changes.setTab(tab as Tab)}>
-        <TabsList className="h-auto flex-wrap justify-start">
+        <TabsList className="grid h-auto! w-full grid-cols-2 md:w-fit md:grid-cols-4">
           <TabsTrigger value="record">Record</TabsTrigger>
           <TabsTrigger value="reassess">Reassess</TabsTrigger>
           <TabsTrigger value="relate">Relate propositions</TabsTrigger>
@@ -360,7 +357,7 @@ export function Changes({ lab, changes }: Part) {
           <Contexts lab={lab} changes={changes} />
         </TabsContent>
       </Tabs>
-    </Surface>
+    </Panel>
   );
 }
 

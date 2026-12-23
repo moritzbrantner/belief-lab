@@ -1,17 +1,7 @@
 "use client";
 
 import { Button } from "@moritzbrantner/ui/components/stable/button";
-import {
-  PageContent,
-  PageDescription,
-  PageHeader,
-  PageTitle,
-  SectionGrid,
-  Surface,
-  SurfaceDescription,
-  SurfaceHeader,
-  SurfaceTitle,
-} from "@moritzbrantner/ui/shell";
+import { PageContent, SectionGrid } from "@moritzbrantner/ui/shell";
 import { useState } from "react";
 
 import { download, pretty } from "../../lib/files";
@@ -19,6 +9,7 @@ import { Details, FileField, Json, JsonField, SelectField, Status, TextField } f
 import { Changes, useChanges } from "./changes";
 import { Comparison } from "./comparison";
 import { type InvestigationLab, useInvestigation } from "./use-investigation";
+import { Heading, Panel } from "../panel";
 
 export function People() {
   const lab = useInvestigation();
@@ -26,15 +17,10 @@ export function People() {
   const { view, proposition, message } = lab;
   return (
     <PageContent>
-      <PageHeader>
-        <div>
-          <PageTitle>Who believes what?</PageTitle>
-          <PageDescription>
-            Compare source-backed positions that people express or are reported to hold. This does
-            not decide whether the proposition is true.
-          </PageDescription>
-        </div>
-      </PageHeader>
+      <Heading
+        title="Who believes what?"
+        description="Compare source-backed positions that people express or are reported to hold. This does not decide whether the proposition is true."
+      ></Heading>
       <Investigations lab={lab} />
       {view && proposition ? (
         <Comparison
@@ -63,7 +49,7 @@ function Investigations({ lab }: { lab: InvestigationLab }) {
   const { shown, view, usable } = lab;
   const current = shown.investigation?.id ?? "";
   return (
-    <Surface aria-label="Investigation" className="grid gap-4">
+    <Panel name="Investigation">
       <div className="grid gap-4 md:grid-cols-2">
         <SelectField
           label="Saved investigation"
@@ -125,21 +111,18 @@ function Investigations({ lab }: { lab: InvestigationLab }) {
           history, not the original source files.
         </p>
       </Details>
-    </Surface>
+    </Panel>
   );
 }
 
 function Files({ lab }: { lab: InvestigationLab }) {
   const { shown, usable } = lab;
   return (
-    <Surface aria-label="Files" className="grid gap-4">
-      <SurfaceHeader>
-        <SurfaceTitle>Files</SurfaceTitle>
-        <SurfaceDescription>
-          The scores of the example are scripted, not model predictions. Source passages are
-          supplied by the investigator and are not checked against the original source.
-        </SurfaceDescription>
-      </SurfaceHeader>
+    <Panel
+      name="Files"
+      title="Files"
+      description="The scores of the example are scripted, not model predictions. Source passages are supplied by the investigator and are not checked against the original source."
+    >
       <Details summary="Evidence and annotations as JSON">
         <SectionGrid columns="two">
           <div className="grid min-w-0 content-start gap-3">
@@ -192,6 +175,6 @@ function Files({ lab }: { lab: InvestigationLab }) {
       <Details summary="Full structured report">
         <Json id="comparison-json" value={shown.report ? pretty(shown.report) : ""} />
       </Details>
-    </Surface>
+    </Panel>
   );
 }

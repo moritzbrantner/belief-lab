@@ -55,7 +55,7 @@ const evidence = {
     noInferences: "This example has no judgments, so only the evidence is checked.",
     evidenceTitle: "Evidence",
     openLocal: "Open the local model page",
-    summary: "{records} evidence records, {admitted} admitted, {beliefs} derived beliefs",
+    summary: "Evidence records: {records}. Admitted: {admitted}. Derived beliefs: {beliefs}.",
   },
   de: {
     language: "Sprache",
@@ -113,7 +113,7 @@ const evidence = {
     evidenceTitle: "Evidenz",
     openLocal: "Seite für lokale Modelle öffnen",
     summary:
-      "{records} Evidenzdatensätze, {admitted} zugelassen, {beliefs} abgeleitete Überzeugungen",
+      "Evidenzdatensätze: {records}. Zugelassen: {admitted}. Abgeleitete Überzeugungen: {beliefs}.",
   },
   es: {
     language: "Idioma",
@@ -171,7 +171,7 @@ const evidence = {
     evidenceTitle: "Evidencia",
     openLocal: "Abrir la página de modelos locales",
     summary:
-      "{records} registros de evidencia, {admitted} admitidos, {beliefs} creencias derivadas",
+      "Registros de evidencia: {records}. Admitidos: {admitted}. Creencias derivadas: {beliefs}.",
   },
 };
 export type EvidenceText = keyof typeof evidence.en;

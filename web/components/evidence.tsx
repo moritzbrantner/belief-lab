@@ -2,18 +2,7 @@
 
 import { Table, type TableColumnDef } from "@moritzbrantner/tables/table";
 import { Button } from "@moritzbrantner/ui/components/stable/button";
-import {
-  PageContent,
-  PageDescription,
-  PageHeader,
-  PageTitle,
-  SectionGrid,
-  Surface,
-  SurfaceContent,
-  SurfaceDescription,
-  SurfaceHeader,
-  SurfaceTitle,
-} from "@moritzbrantner/ui/shell";
+import { PageContent, SectionGrid } from "@moritzbrantner/ui/shell";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
 
@@ -25,6 +14,7 @@ import { useQuery } from "../lib/query";
 import { type EvidenceText, evidenceText, exampleText } from "../lib/translations";
 import { Details, FileField, Json, JsonField, SelectField, Status } from "./fields";
 import { LanguageSelect } from "./language-select";
+import { Heading, Panel } from "./panel";
 
 type Choice = { example?: string; run?: string };
 type Inputs = { evidence: string; judgments: string; profile: string; settings: string };
@@ -125,15 +115,11 @@ function EvidenceView(props: {
 
   return (
     <PageContent>
-      <PageHeader>
-        <div>
-          <PageTitle>{t("title")}</PageTitle>
-          <PageDescription>{t("intro")}</PageDescription>
-        </div>
+      <Heading title={t("title")} description={t("intro")}>
         <LanguageSelect language={language} label={t("language")} />
-      </PageHeader>
+      </Heading>
 
-      <Surface aria-label={t("example")} className="grid gap-4">
+      <Panel name={t("example")}>
         <div className="grid gap-4 md:grid-cols-3">
           <SelectField
             label={t("example")}
@@ -165,15 +151,11 @@ function EvidenceView(props: {
           </Button>
           <Status failed={message.failed}>{message.key ? t(message.key) : message.text}</Status>
         </div>
-      </Surface>
+      </Panel>
 
       <Results report={report} language={language} />
 
-      <Surface aria-label={t("sources")} className="grid gap-4">
-        <SurfaceHeader>
-          <SurfaceTitle>{t("sources")}</SurfaceTitle>
-          <SurfaceDescription>{t("scripted")}</SurfaceDescription>
-        </SurfaceHeader>
+      <Panel name={t("sources")} title={t("sources")} description={t("scripted")}>
         <SectionGrid columns="two">
           {(["evidence", "judgments"] as const).map((field) => (
             <div key={field} className="grid content-start gap-3">
@@ -203,9 +185,9 @@ function EvidenceView(props: {
           value={inputs?.settings ?? "{}"}
           onValue={(settings) => edit({ settings })}
         />
-      </Surface>
+      </Panel>
 
-      <Surface aria-label={t("fullReport")} className="grid gap-4">
+      <Panel name={t("fullReport")}>
         <Details summary={t("fullReport")}>
           <Json id="report" value={report ? pretty(report) : ""} />
         </Details>
@@ -217,7 +199,7 @@ function EvidenceView(props: {
         >
           {t("downloadReport")}
         </Button>
-      </Surface>
+      </Panel>
 
       <SavedModelResult t={t} />
       <p className="text-sm text-muted-foreground">{t("footer")}</p>
@@ -263,42 +245,32 @@ function Results({ report, language }: { report?: ExplainReport; language: Langu
   ];
   return (
     <SectionGrid columns="two">
-      <Surface aria-label={t("evidenceTitle")} className="grid min-w-0 content-start gap-4">
-        <SurfaceHeader>
-          <SurfaceTitle>{t("evidenceTitle")}</SurfaceTitle>
-        </SurfaceHeader>
-        <SurfaceContent className="grid gap-4">
-          {report ? (
-            <p>
-              {t("summary")
-                .replace("{records}", String(evidence.length))
-                .replace("{admitted}", String(admitted))
-                .replace("{beliefs}", String(beliefs))}
-            </p>
-          ) : null}
-          {problem ? <p className="wrap-anywhere text-destructive">{problem}</p> : null}
-          {evidence.length ? (
-            <Table
-              ariaLabel={t("evidenceTitle")}
-              density="compact"
-              columns={columns}
-              rows={evidence}
-              rowKey="id"
-            />
-          ) : null}
-        </SurfaceContent>
-      </Surface>
-      <Surface aria-label={t("results")} className="grid min-w-0 content-start gap-4">
-        <SurfaceHeader>
-          <SurfaceTitle>{t("results")}</SurfaceTitle>
-        </SurfaceHeader>
-        <SurfaceContent className="grid gap-6">
-          {report?.batch && !inferences.length ? <p>{t("noInferences")}</p> : null}
-          {inferences.map((inference) => (
-            <InferenceResult key={inference.id} inference={inference} language={language} />
-          ))}
-        </SurfaceContent>
-      </Surface>
+      <Panel name={t("evidenceTitle")} title={t("evidenceTitle")}>
+        {report ? (
+          <p>
+            {t("summary")
+              .replace("{records}", String(evidence.length))
+              .replace("{admitted}", String(admitted))
+              .replace("{beliefs}", String(beliefs))}
+          </p>
+        ) : null}
+        {problem ? <p className="wrap-anywhere text-destructive">{problem}</p> : null}
+        {evidence.length ? (
+          <Table
+            ariaLabel={t("evidenceTitle")}
+            density="compact"
+            columns={columns}
+            rows={evidence}
+            rowKey="id"
+          />
+        ) : null}
+      </Panel>
+      <Panel name={t("results")} title={t("results")}>
+        {report?.batch && !inferences.length ? <p>{t("noInferences")}</p> : null}
+        {inferences.map((inference) => (
+          <InferenceResult key={inference.id} inference={inference} language={language} />
+        ))}
+      </Panel>
     </SectionGrid>
   );
 }
@@ -367,11 +339,7 @@ function SavedModelResult({ t }: { t(key: EvidenceText): string }) {
     }
   };
   return (
-    <Surface aria-label={t("modelTitle")} className="grid gap-4">
-      <SurfaceHeader>
-        <SurfaceTitle>{t("modelTitle")}</SurfaceTitle>
-        <SurfaceDescription>{t("modelInfo")}</SurfaceDescription>
-      </SurfaceHeader>
+    <Panel name={t("modelTitle")} title={t("modelTitle")} description={t("modelInfo")}>
       <Json
         value={
           "scripts/build-pages.sh\ncargo run -- workbench\ncargo run -- decide examples/decisions/preference.json > result.json"
@@ -388,6 +356,6 @@ function SavedModelResult({ t }: { t(key: EvidenceText): string }) {
       <p>{t("viewResult")}</p>
       <FileField label={t("modelResult")} className="max-w-md" onFile={(file) => void read(file)} />
       {shown ? <Json id="model-result" value={shown} /> : null}
-    </Surface>
+    </Panel>
   );
 }

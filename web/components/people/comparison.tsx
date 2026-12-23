@@ -1,11 +1,10 @@
 "use client";
 
-import { Surface, SurfaceDescription, SurfaceHeader, SurfaceTitle } from "@moritzbrantner/ui/shell";
-
 import { propositionText } from "../../lib/people/labels";
 import type { InvestigationReport, Supersedes } from "../../lib/people/types";
 import { Details } from "../fields";
 import { PersonCard } from "./cards";
+import { Panel } from "../panel";
 
 const replaced = (supersedes: Supersedes) =>
   Object.entries(supersedes)
@@ -26,11 +25,11 @@ export function Comparison(props: {
   const origin = view.context_distinctions.find((item) => item.id === entry.scoped_from);
   const corrections = replaced(entry.supersedes);
   return (
-    <Surface aria-label="Comparison" className="grid min-w-0 gap-4">
-      <SurfaceHeader>
-        <SurfaceTitle>{entry.proposition.text}</SurfaceTitle>
-        <SurfaceDescription>Scope: {entry.proposition.scope}</SurfaceDescription>
-      </SurfaceHeader>
+    <Panel
+      name="Comparison"
+      title={entry.proposition.text}
+      description={<>Scope: {entry.proposition.scope}</>}
+    >
       {entry.context_review.map((id) => (
         <p key={id}>
           Possible context mismatch under review:{" "}
@@ -80,6 +79,6 @@ export function Comparison(props: {
           ))}
         </section>
       ) : null}
-    </Surface>
+    </Panel>
   );
 }

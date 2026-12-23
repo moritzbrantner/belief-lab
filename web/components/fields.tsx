@@ -137,7 +137,7 @@ export function JsonField(props: Text & ComponentProps<"textarea">) {
     <AreaField
       rows={12}
       {...props}
-      className="font-mono [&_textarea]:max-h-96 [&_textarea]:text-xs"
+      className="[&_textarea]:max-h-96 [&_textarea]:font-mono [&_textarea]:text-xs"
     />
   );
 }

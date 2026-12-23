@@ -2,17 +2,7 @@
 
 import { Table } from "@moritzbrantner/tables/table";
 import { Button } from "@moritzbrantner/ui/components/stable/button";
-import {
-  PageContent,
-  PageDescription,
-  PageHeader,
-  PageTitle,
-  SectionGrid,
-  Surface,
-  SurfaceDescription,
-  SurfaceHeader,
-  SurfaceTitle,
-} from "@moritzbrantner/ui/shell";
+import { PageContent, SectionGrid } from "@moritzbrantner/ui/shell";
 import { useEffect, useState } from "react";
 
 import { messageOf } from "../lib/belief";
@@ -22,6 +12,7 @@ import { useSessionToken } from "../lib/session";
 import { type LocalText, localText } from "../lib/translations";
 import { Details, FileField, Json, JsonField, SelectField, Status } from "./fields";
 import { LanguageSelect } from "./language-select";
+import { Heading, Panel } from "./panel";
 
 type Request = {
   schema?: string;
@@ -128,19 +119,15 @@ export function LocalModel() {
   const failed = shown.key === "failed" || shown.key === "disconnected";
   return (
     <PageContent>
-      <PageHeader>
-        <div>
-          <PageTitle>{t("title")}</PageTitle>
-          <PageDescription>{t("intro")}</PageDescription>
-        </div>
+      <Heading title={t("title")} description={t("intro")}>
         <LanguageSelect language={language} label={t("language")} />
-      </PageHeader>
+      </Heading>
       <SectionGrid columns="two">
-        <Surface aria-label={t("requestTitle")} className="grid min-w-0 content-start gap-4">
-          <SurfaceHeader>
-            <SurfaceTitle>{t("requestTitle")}</SurfaceTitle>
-            {token ? null : <SurfaceDescription>{t("startHere")}</SurfaceDescription>}
-          </SurfaceHeader>
+        <Panel
+          name={t("requestTitle")}
+          title={t("requestTitle")}
+          description={token ? undefined : t("startHere")}
+        >
           {token ? null : <Json value={"scripts/build-pages.sh\ncargo run -- workbench"} />}
           <fieldset disabled={busy} className="grid min-w-0 gap-4">
             <SelectField
@@ -179,11 +166,8 @@ export function LocalModel() {
           </fieldset>
           <p className="text-sm text-muted-foreground">{t("requestHelp")}</p>
           <p className="text-sm text-muted-foreground">{t("downloadHelp")}</p>
-        </Surface>
-        <Surface aria-label={t("resultTitle")} className="grid min-w-0 content-start gap-4">
-          <SurfaceHeader>
-            <SurfaceTitle>{t("resultTitle")}</SurfaceTitle>
-          </SurfaceHeader>
+        </Panel>
+        <Panel name={t("resultTitle")} title={t("resultTitle")}>
           {result ? <Decision result={result} language={language} /> : <p>{t("noResult")}</p>}
           <Button
             variant="outline"
@@ -196,7 +180,7 @@ export function LocalModel() {
           <Details summary={t("full")}>
             <Json id="json" value={result ? pretty(result) : ""} />
           </Details>
-        </Surface>
+        </Panel>
       </SectionGrid>
       <p className="text-sm text-muted-foreground">{t("footer")}</p>
     </PageContent>

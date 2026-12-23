@@ -47,6 +47,11 @@ export function SiteFrame({ children }: { children: ReactNode }) {
           href: "https://github.com/moritzbrantner/charts",
           description: "The charts of the benchmarks.",
         },
+        {
+          label: "audio-analysis",
+          href: "https://github.com/moritzbrantner/audio-analysis",
+          description: "Turned the debate of the benchmark into words and speakers.",
+        },
       ]}
     >
       <PageShell background="none" maxWidth="wide">

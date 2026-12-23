@@ -38,7 +38,7 @@ impl Workbench {
             }
         };
         reader.join().unwrap();
-        let (base, token) = line.trim().split_once("/#token=").unwrap();
+        let (base, token) = line.trim().split_once("/belief-lab/local/#token=").unwrap();
         Self {
             child,
             authority: base.strip_prefix("http://").unwrap().into(),
@@ -53,6 +53,17 @@ impl Workbench {
         headers: &str,
         body: &str,
     ) -> (u16, String) {
+        let (status, _, body) = self.respond(method, path, host, headers, body);
+        (status, body)
+    }
+    fn respond(
+        &self,
+        method: &str,
+        path: &str,
+        host: &str,
+        headers: &str,
+        body: &str,
+    ) -> (u16, String, String) {
         let mut socket = TcpStream::connect(&self.authority).unwrap();
         socket
             .set_read_timeout(Some(Duration::from_secs(5)))
@@ -66,6 +77,7 @@ impl Workbench {
         let (head, body) = response.split_once("\r\n\r\n").unwrap();
         (
             head.split_whitespace().nth(1).unwrap().parse().unwrap(),
+            head.into(),
             body.into(),
         )
     }
@@ -83,31 +95,61 @@ impl Drop for Workbench {
     }
 }
 #[test]
-fn native_workbench_serves_embedded_assets_without_a_site_build() {
-    let server = Workbench::start();
+fn the_built_site_is_served_with_only_its_own_scripts_allowed() {
+    let site = std::env::temp_dir().join(format!("belief-lab-site-{}", std::process::id()));
+    std::fs::create_dir_all(site.join("local/_next")).unwrap();
+    std::fs::write(site.join("index.html"), "<script>go()</script>").unwrap();
+    std::fs::write(
+        site.join("local/index.html"),
+        "<script src=\"a.js\" async=\"\"></script><script id=\"x\">go()</script>",
+    )
+    .unwrap();
+    std::fs::write(site.join("local/_next/0~a.js"), "go()").unwrap();
+    std::fs::write(site.with_extension("secret"), "secret").unwrap();
+    std::fs::write(site.join(".hidden"), "secret").unwrap();
+
+    let server = Workbench::start_with(&["--site", site.to_str().unwrap()]);
     assert!(server.authority.starts_with("127.0.0.1:"));
     assert_eq!(server.token.len(), 64);
-    for path in [
-        "/",
-        "/local.js",
-        "/style.css",
-        "/local-translations.js",
-        "/example.json",
-    ] {
-        let (status, body) = server.request("GET", path, &server.authority, "", "");
+    let get = |path: &str| server.respond("GET", path, &server.authority, "", "");
+    for path in ["/belief-lab/", "/belief-lab/local/"] {
+        let (status, head, body) = get(path);
         assert_eq!(status, 200, "{path}");
         assert!(!body.contains(&server.token));
+        let policy = head
+            .lines()
+            .find(|line| line.starts_with("content-security-policy"))
+            .unwrap();
+        // printf 'go()' | openssl dgst -sha256 -binary | base64
+        let scripts = "script-src 'self' 'wasm-unsafe-eval' 'sha256-5KYv+PUboo5h+0+YAtGRPbwv5d/QxzHslP4YGnUaxRw=';";
+        assert!(policy.contains(scripts), "{policy}");
+    }
+    assert_eq!(get("/belief-lab/local/_next/0~a.js").0, 200);
+    for (old, new) in [("/", "local/"), ("/people.html", "people/")] {
+        let (status, head, _) = get(old);
+        assert_eq!(status, 307);
+        assert!(head.contains(&format!("location: /belief-lab/{new}")));
+    }
+    let secret = format!("{}.secret", site.file_name().unwrap().to_str().unwrap());
+    for path in [
+        "/Cargo.toml".to_owned(),
+        "/belief-lab/missing/".to_owned(),
+        "/belief-lab/.hidden".to_owned(),
+        format!("/belief-lab/../{secret}"),
+        format!("/belief-lab/..%2F{secret}"),
+        format!("/belief-lab/local/%2E%2E/%2E%2E/{secret}"),
+        format!("/belief-lab//{}", site.join("index.html").display()),
+    ] {
+        assert_eq!(get(&path).0, 404, "{path}");
     }
     assert_eq!(
         server
-            .request("GET", "/Cargo.toml", &server.authority, "", "")
+            .request("GET", "/belief-lab/", "attacker.example", "", "")
             .0,
-        404
-    );
-    assert_eq!(
-        server.request("GET", "/", "attacker.example", "", "").0,
         403
     );
+    std::fs::remove_dir_all(&site).unwrap();
+    std::fs::remove_file(site.with_extension("secret")).unwrap();
 }
 #[test]
 fn session_origin_content_type_and_size_are_enforced_before_execution() {
@@ -391,21 +433,9 @@ fn saved_investigations_are_validated_session_guarded_files() {
     );
     assert!(!data.join("research-a.json").exists());
 
-    // Without a site build the investigation pages explain how to build them.
-    let (status, body) = server.request("GET", "/people.html", &server.authority, "", "");
+    // Without a site build the pages explain how to build them.
+    let (status, body) = server.request("GET", "/belief-lab/people/", &server.authority, "", "");
     assert_eq!(status, 404);
     assert!(body.contains("build-pages.sh"));
-    assert_eq!(
-        server
-            .request(
-                "GET",
-                "/pkg/..%2F..%2FCargo.toml",
-                &server.authority,
-                "",
-                ""
-            )
-            .0,
-        404
-    );
     let _ = std::fs::remove_dir_all(&data);
 }
