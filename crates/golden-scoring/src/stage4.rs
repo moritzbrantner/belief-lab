@@ -12,10 +12,19 @@
 //! Everything here is pure and deterministic. Embeddings are computed by the caller and passed
 //! in as a [`Similarities`] table, so tests use small precomputed tables.
 
-use crate::{words, GoldenAttribution, GoldenExpectations, GoldenPerson, PredictedTurn, TimedText};
+use crate::{words, GoldenAttribution, GoldenExpectations};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use std::collections::BTreeMap;
+
+// The document, the candidate contract and the cue mapping are product code; they live in
+// belief-cli and are re-exported here for the scorer and its callers.
+pub use belief_cli::proposal::candidates::{
+    map_candidates, resolve_holder, stance_from_cue, ByteSpan, Candidate, CandidateEvidence,
+    CandidateReportingLayer, MappedCandidates, PredictedAttribution, UnattributedCandidate,
+};
+pub use belief_cli::proposal::document::{
+    build_document, DocumentSegment, SourceDocument as StageFourDocument, TimedSpan,
+};
 
 /// A claim matches a golden attribution only within this distance of its `approxSeconds`.
 pub const TIME_WINDOW_SECONDS: f64 = 30.0;
@@ -25,440 +34,10 @@ pub const NEAR_MISS_SIMILARITY: f64 = 0.05;
 pub const NEAR_MISS_SECONDS: f64 = 60.0;
 /// The evidence quote and the golden quote must share this share of words (of the shorter).
 pub const MIN_QUOTE_OVERLAP: f64 = 0.5;
-
-// ---------------------------------------------------------------------------------------------
-// Extraction document
-// ---------------------------------------------------------------------------------------------
-
-/// One speaker turn of the extraction document (proposition-api `ExtractionSegment`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DocumentSegment {
-    pub id: String,
-    /// Golden person id, absent when no mapped diarization label overlaps the text.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub speaker: Option<String>,
-    pub start: usize,
-    pub end: usize,
-}
-
-/// The byte range of one transcript segment and its recorded media times.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TimedSpan {
-    pub start: usize,
-    pub end: usize,
-    pub start_seconds: f64,
-    pub end_seconds: f64,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StageFourDocument {
-    pub id: String,
-    pub language: String,
-    pub text: String,
-    pub segments: Vec<DocumentSegment>,
-    pub timing: Vec<TimedSpan>,
-}
-
-impl StageFourDocument {
-    /// The proposition-api `PropositionExtractionInput` for this document.
-    pub fn extraction_input(&self) -> Value {
-        json!({
-            "document": {
-                "id": self.id,
-                "kind": "transcript",
-                "language": self.language,
-                "text": self.text,
-                "segments": self.segments,
-            }
-        })
-    }
-
-    /// Media time of a byte offset: linear within the transcript segment that contains it.
-    /// Whisper reports times per segment, so this is exact at segment boundaries only.
-    pub fn seconds_at(&self, byte: usize) -> Option<f64> {
-        let span = self
-            .timing
-            .iter()
-            .find(|span| byte >= span.start && byte < span.end)?;
-        let share = (byte - span.start) as f64 / (span.end - span.start) as f64;
-        Some(span.start_seconds + share * (span.end_seconds - span.start_seconds))
-    }
-
-    /// The speaker turn that contains the whole byte range.
-    pub fn segment_containing(&self, start: usize, end: usize) -> Option<&DocumentSegment> {
-        self.segments
-            .iter()
-            .find(|segment| start >= segment.start && end <= segment.end)
-    }
-}
-
-/// Builds the extraction document. Each transcript segment gets the mapped speaker of the
-/// diarization label that overlaps it longest; consecutive segments of one speaker form one turn.
-/// Segments join with a space inside a turn and turns with a blank line.
-pub fn build_document(
-    id: &str,
-    language: &str,
-    transcript: &[TimedText],
-    turns: &[PredictedTurn],
-    label_mapping: &BTreeMap<String, String>,
-) -> StageFourDocument {
-    let mut text = String::new();
-    let mut segments: Vec<DocumentSegment> = Vec::new();
-    let mut timing = Vec::new();
-    for piece in transcript {
-        let words = piece.text.trim();
-        if words.is_empty() {
-            continue;
-        }
-        let speaker = speaker_of(piece, turns, label_mapping);
-        let continues = segments
-            .last()
-            .is_some_and(|segment| segment.speaker == speaker);
-        if continues {
-            text.push(' ');
-        } else if !text.is_empty() {
-            text.push_str("\n\n");
-        }
-        let start = text.len();
-        text.push_str(words);
-        let end = text.len();
-        timing.push(TimedSpan {
-            start,
-            end,
-            start_seconds: piece.start_seconds,
-            end_seconds: piece.end_seconds,
-        });
-        match segments.last_mut() {
-            Some(segment) if continues => segment.end = end,
-            _ => segments.push(DocumentSegment {
-                id: format!("turn-{:03}", segments.len() + 1),
-                speaker,
-                start,
-                end,
-            }),
-        }
-    }
-    StageFourDocument {
-        id: id.to_owned(),
-        language: language.to_owned(),
-        text,
-        segments,
-        timing,
-    }
-}
-
-fn speaker_of(
-    piece: &TimedText,
-    turns: &[PredictedTurn],
-    label_mapping: &BTreeMap<String, String>,
-) -> Option<String> {
-    let mut overlap = BTreeMap::<&str, f64>::new();
-    for turn in turns {
-        let seconds =
-            turn.end_seconds.min(piece.end_seconds) - turn.start_seconds.max(piece.start_seconds);
-        if seconds > 0.0 {
-            *overlap.entry(turn.speaker.as_str()).or_default() += seconds;
-        }
-    }
-    let label = overlap.into_iter().max_by(|a, b| a.1.total_cmp(&b.1))?.0;
-    label_mapping.get(label).cloned()
-}
-
-// ---------------------------------------------------------------------------------------------
-// Candidates → attributions
-// ---------------------------------------------------------------------------------------------
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ByteSpan {
-    pub start: usize,
-    pub end: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CandidateEvidence {
-    pub quote: String,
-    pub start: usize,
-    pub end: usize,
-    #[serde(default)]
-    pub segment_id: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct CandidateReportingLayer {
-    pub holder: String,
-    pub cue: String,
-    pub cue_span: ByteSpan,
-}
-
-/// The fields of a proposition-api candidate this scoring reads.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Candidate {
-    pub canonical_text: String,
-    #[serde(default)]
-    pub evidence: Option<CandidateEvidence>,
-    #[serde(default)]
-    pub speaker: Option<String>,
-    #[serde(default)]
-    pub reporting: Vec<CandidateReportingLayer>,
-    #[serde(default)]
-    pub stance_cue: Option<String>,
-    #[serde(default)]
-    pub needs_refinement: Vec<String>,
-}
-
-/// One attribution derived from one candidate, shaped like a golden `expectedAttributions` entry.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PredictedAttribution {
-    pub candidate: usize,
-    pub person: String,
-    pub stance: String,
-    pub kind: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub about_person: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub attributed_stance: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub via: Option<String>,
-    /// The draft marked the holder's stance as hedged (mapped to `no_stance`, never suspension).
-    pub hedged: bool,
-    pub seconds: f64,
-    pub quote: String,
-    pub span: ByteSpan,
-    pub segment_id: String,
-    pub canonical_text: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct UnattributedCandidate {
-    pub candidate: usize,
-    pub canonical_text: String,
-    pub reason: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct MappedCandidates {
-    pub candidates: usize,
-    /// Candidates whose quote equals the transcript bytes and whose speaker equals its turn's.
-    pub verified: usize,
-    pub attributions: Vec<PredictedAttribution>,
-    pub unattributed: Vec<UnattributedCandidate>,
-    /// Reporting holders that name no golden person (e.g. "Sartre"), with their candidates.
-    pub unresolved_holders: Vec<(usize, String)>,
-}
-
-/// Owner stance map (belief-lab#63, 2026-11-04) for the speaker or the innermost holder:
-/// returns the stance and the `hedged` flag.
-pub fn stance_from_cue(cue: &str) -> Option<(&'static str, bool)> {
-    match cue {
-        "asserted" => Some(("endorses", false)),
-        "negated" => Some(("endorses_negation", false)),
-        "questioned" => Some(("no_stance", false)),
-        "hedged" => Some(("no_stance", true)),
-        // Only supposed (proposition-api draft-v3, owner decision 2026-11-04): no stance.
-        "conditional" => Some(("no_stance", false)),
-        _ => None,
-    }
-}
-
-const SELF_REFERENCES: [&str; 6] = ["i", "me", "myself", "we", "speaker", "the speaker"];
-
-/// Resolves a free-text reporting holder to a golden person: first-person references are the
-/// speaker; otherwise exactly one person whose id or display-name word (3+ letters, not shared
-/// with another person) appears in the holder. Anything else stays unresolved.
-pub fn resolve_holder(holder: &str, speaker: &str, people: &[GoldenPerson]) -> Option<String> {
-    let lowered = holder.trim().to_lowercase();
-    if SELF_REFERENCES.contains(&lowered.as_str()) {
-        return Some(speaker.to_owned());
-    }
-    let holder_words: Vec<String> = words(holder)
-        .into_iter()
-        .map(|word| word.trim_end_matches("'s").to_owned())
-        .collect();
-    let names: Vec<(String, Vec<String>)> = people
-        .iter()
-        .map(|person| {
-            let mut tokens = words(&person.display_name);
-            tokens.push(person.id.to_lowercase());
-            tokens.retain(|token| token.chars().count() >= 3);
-            (person.id.clone(), tokens)
-        })
-        .collect();
-    let shared = |token: &str| {
-        names
-            .iter()
-            .filter(|(_, tokens)| tokens.iter().any(|candidate| candidate == token))
-            .count()
-            > 1
-    };
-    let mut hits: Vec<&String> = names
-        .iter()
-        .filter(|(_, tokens)| {
-            tokens
-                .iter()
-                .any(|token| !shared(token) && holder_words.iter().any(|word| word == token))
-        })
-        .map(|(id, _)| id)
-        .collect();
-    hits.dedup();
-    match hits.as_slice() {
-        [one] => Some((*one).clone()),
-        _ => None,
-    }
-}
-
-/// Verifies every candidate against the document and maps it to attributions.
-///
-/// * Empty reporting (after dropping outer layers whose holder is the speaker): the speaker gets
-///   the mapped stance as an `explicit_endorsement`.
-/// * Reporting layers: every outer reporter that is a golden person (the speaker, then the outer
-///   holders) gets `no_stance` / `reported_position` with `aboutPerson` = innermost holder,
-///   `attributedStance` = the mapped stance and `via` = the reporter directly outside it (none for
-///   the speaker); the innermost holder, when it is a golden person, gets
-///   the mapped stance as a `reported_position` `via` the reporter directly outside it.
-///
-/// A candidate whose quote is not the exact transcript bytes, or whose speaker is not its turn's,
-/// yields no attribution.
-pub fn map_candidates(
-    document: &StageFourDocument,
-    people: &[GoldenPerson],
-    candidates: &[Candidate],
-) -> MappedCandidates {
-    let mut mapped = MappedCandidates {
-        candidates: candidates.len(),
-        verified: 0,
-        attributions: Vec::new(),
-        unattributed: Vec::new(),
-        unresolved_holders: Vec::new(),
-    };
-    for (index, candidate) in candidates.iter().enumerate() {
-        let reject = |reason: &str| UnattributedCandidate {
-            candidate: index,
-            canonical_text: candidate.canonical_text.clone(),
-            reason: reason.to_owned(),
-        };
-        let Some(evidence) = &candidate.evidence else {
-            mapped.unattributed.push(reject("no_evidence"));
-            continue;
-        };
-        if evidence.start >= evidence.end || evidence.quote.trim().is_empty() {
-            mapped.unattributed.push(reject("empty_evidence"));
-            continue;
-        }
-        if document.text.get(evidence.start..evidence.end) != Some(evidence.quote.as_str()) {
-            mapped
-                .unattributed
-                .push(reject("quote_not_transcript_bytes"));
-            continue;
-        }
-        let segment = document.segment_containing(evidence.start, evidence.end);
-        let verified = segment.is_some_and(|segment| {
-            evidence.segment_id.as_deref() == Some(segment.id.as_str())
-                && segment.speaker.is_some()
-                && segment.speaker == candidate.speaker
-        });
-        let (Some(segment), Some(speaker), true) = (segment, &candidate.speaker, verified) else {
-            mapped
-                .unattributed
-                .push(reject("speaker_or_segment_mismatch"));
-            continue;
-        };
-        mapped.verified += 1;
-        let Some((stance, hedged)) = candidate.stance_cue.as_deref().and_then(stance_from_cue)
-        else {
-            mapped.unattributed.push(reject("unknown_stance_cue"));
-            continue;
-        };
-        let Some(seconds) = document.seconds_at(evidence.start) else {
-            mapped.unattributed.push(reject("no_timing"));
-            continue;
-        };
-        let base = PredictedAttribution {
-            candidate: index,
-            person: speaker.clone(),
-            stance: stance.to_owned(),
-            kind: "explicit_endorsement".to_owned(),
-            about_person: None,
-            attributed_stance: None,
-            via: None,
-            hedged,
-            seconds,
-            quote: evidence.quote.clone(),
-            span: ByteSpan {
-                start: evidence.start,
-                end: evidence.end,
-            },
-            segment_id: segment.id.clone(),
-            canonical_text: candidate.canonical_text.clone(),
-        };
-
-        let holders: Vec<(String, Option<String>)> = candidate
-            .reporting
-            .iter()
-            .map(|layer| {
-                (
-                    layer.holder.clone(),
-                    resolve_holder(&layer.holder, speaker, people),
-                )
-            })
-            .collect();
-        let chain: Vec<&(String, Option<String>)> = holders
-            .iter()
-            .skip_while(|(_, person)| person.as_deref() == Some(speaker.as_str()))
-            .collect();
-        for (holder, person) in &chain {
-            if person.is_none() {
-                mapped.unresolved_holders.push((index, holder.clone()));
-            }
-        }
-        let Some(((innermost_raw, innermost), outer)) = chain.split_last() else {
-            mapped.attributions.push(base);
-            continue;
-        };
-        let innermost_label = innermost
-            .clone()
-            .unwrap_or_else(|| format!("unresolved:{innermost_raw}"));
-        let mut reporters: Vec<Option<String>> = vec![Some(speaker.clone())];
-        reporters.extend(outer.iter().map(|(_, person)| person.clone()));
-        for (position, reporter) in reporters.iter().enumerate() {
-            let Some(reporter) = reporter else { continue };
-            if Some(reporter) == innermost.as_ref() {
-                continue;
-            }
-            // Each intermediate reporter keeps the link to the reporter directly outside it, so
-            // the exported evidence chain stays connected (narrator → Copleston → Russell).
-            let via = position
-                .checked_sub(1)
-                .and_then(|outer| reporters[outer].clone());
-            mapped.attributions.push(PredictedAttribution {
-                person: reporter.clone(),
-                stance: "no_stance".to_owned(),
-                kind: "reported_position".to_owned(),
-                about_person: Some(innermost_label.clone()),
-                attributed_stance: Some(stance.to_owned()),
-                via,
-                ..base.clone()
-            });
-        }
-        if let Some(holder) = innermost {
-            mapped.attributions.push(PredictedAttribution {
-                person: holder.clone(),
-                kind: "reported_position".to_owned(),
-                via: reporters.last().cloned().flatten(),
-                ..base
-            });
-        }
-    }
-    mapped
-}
+/// Match strength of an attribution whose stance decision linked it to the proposition.
+const LINKED: f64 = 1.0;
+/// `AttributionScore::similarity_model` of a run scored by explicit proposition links.
+pub const LINKED_MATCHING: &str = "explicit proposition links";
 
 // ---------------------------------------------------------------------------------------------
 // Matching and scoring
@@ -728,6 +307,33 @@ pub fn score_attributions(
         .expect("scoring without a polarity table cannot fail")
 }
 
+/// Scores attributions that already name their proposition (stance decisions): an attribution
+/// counts for a golden proposition only when it is linked to it, so no claim similarity and no
+/// polarity model take part in scoring. `linked_by` names what made the links (e.g. the rubric
+/// and engine of the stance decisions).
+pub fn score_linked_attributions(
+    golden: &GoldenExpectations,
+    mapped: &MappedCandidates,
+    linked_by: &str,
+) -> AttributionScore {
+    debug_assert!(mapped
+        .attributions
+        .iter()
+        .all(|predicted| predicted.proposition.is_some()));
+    let links = Similarities {
+        model: LINKED_MATCHING.to_owned(),
+        revision: linked_by.to_owned(),
+        input_kind: "linked".to_owned(),
+        candidates: Vec::new(),
+    };
+    score_attributions(
+        golden,
+        mapped,
+        &links,
+        ScoringConfig::with_threshold(LINKED),
+    )
+}
+
 /// Scores with the owner's polarity rule (belief-lab#63, 2026-11-04) when `polarity` is given:
 /// a claim that passes the e5 match is checked against the golden proposition with NLI;
 /// `entailment` keeps its stance, `contradiction` flips it (`endorses` ↔ `endorses_negation`),
@@ -763,6 +369,22 @@ pub fn score_with_polarity(
         }
         predicted
     };
+    // How strongly one attribution is about a golden proposition. A stance decision's explicit
+    // link decides; only an unlinked (cue-mapped) attribution is linked by claim similarity.
+    let strength =
+        |predicted: &PredictedAttribution, proposition: &str| match &predicted.proposition {
+            Some(linked) if linked == proposition => LINKED,
+            Some(_) => f64::NEG_INFINITY,
+            None => similarities_get(predicted.candidate, proposition),
+        };
+    let candidate_strength = |candidate: usize, proposition: &str| {
+        mapped
+            .attributions
+            .iter()
+            .filter(|predicted| predicted.candidate == candidate)
+            .map(|predicted| strength(predicted, proposition))
+            .fold(similarities_get(candidate, proposition), f64::max)
+    };
     let candidate_seconds: BTreeMap<usize, f64> = mapped
         .attributions
         .iter()
@@ -779,7 +401,7 @@ pub fn score_with_polarity(
                 .filter(|predicted| {
                     predicted.person == expected.person
                         && attributed(&predicted.stance)
-                        && similarities_get(predicted.candidate, &expected.proposition) >= threshold
+                        && strength(predicted, &expected.proposition) >= threshold
                 })
                 .collect();
             expected_results.push(ExpectedResult {
@@ -801,13 +423,18 @@ pub fn score_with_polarity(
         };
         let mut matched = Vec::new();
         for (&candidate, &seconds) in &candidate_seconds {
-            let similarity = similarities_get(candidate, &expected.proposition);
+            let similarity = candidate_strength(candidate, &expected.proposition);
             let delta = (seconds - approx).abs();
             if similarity >= threshold && delta <= config.time_window_seconds {
                 matched.push(candidate);
                 continue;
             }
-            let raw = similarities.get(candidate, &expected.proposition);
+            // An explicit link has no claim similarity to report.
+            let raw = if similarity == LINKED {
+                LINKED
+            } else {
+                similarities.get(candidate, &expected.proposition)
+            };
             let reason = if label(candidate, &expected.proposition) == Some(NliLabel::Neutral)
                 && raw >= threshold
                 && delta <= config.near_miss_seconds
@@ -845,10 +472,13 @@ pub fn score_with_polarity(
         let best = mapped
             .attributions
             .iter()
-            .filter(|predicted| matched.contains(&predicted.candidate))
+            .filter(|predicted| {
+                matched.contains(&predicted.candidate)
+                    && strength(predicted, &expected.proposition) >= threshold
+            })
             .map(|predicted| relative(predicted, &expected.proposition))
             .map(|predicted| AttributionCheck {
-                similarity: similarities_get(predicted.candidate, &expected.proposition),
+                similarity: strength(&predicted, &expected.proposition),
                 delta_seconds: predicted.seconds - approx,
                 person_ok: predicted.person == expected.person,
                 stance_ok: predicted.stance == expected.stance,
@@ -892,7 +522,7 @@ pub fn score_with_polarity(
                 .filter(|predicted| {
                     predicted.person == rule.person
                         && attributed(&predicted.stance)
-                        && similarities_get(predicted.candidate, &rule.proposition) >= threshold
+                        && strength(predicted, &rule.proposition) >= threshold
                 })
                 .collect();
             let violations: Vec<PredictedAttribution> = about
@@ -921,7 +551,7 @@ pub fn score_with_polarity(
             if !attributed(&predicted.stance) {
                 continue;
             }
-            let similarity = similarities_get(predicted.candidate, &proposition.id);
+            let similarity = strength(predicted, &proposition.id);
             if similarity < threshold {
                 continue;
             }
@@ -944,6 +574,17 @@ pub fn score_with_polarity(
                 .filter(|expected| expected.person == predicted.person)
                 .collect();
             if !(in_window || ruled_out || !same_person.is_empty()) {
+                continue;
+            }
+            // A golden entry states a report from one side: the holder's (`via`) or the
+            // reporter's (`aboutPerson`, `attributedStance`). The holder's side of a report the
+            // golden file states from the reporter's side is that same expected report.
+            let expected_report = on_proposition.iter().any(|expected| {
+                predicted.via.as_ref() == Some(&expected.person)
+                    && expected.about_person.as_ref() == Some(&predicted.person)
+                    && expected.attributed_stance.as_ref() == Some(&predicted.stance)
+            });
+            if expected_report {
                 continue;
             }
             // An own-words prohibition wins over a golden entry with the same stance (which is
@@ -979,7 +620,7 @@ pub fn score_with_polarity(
             golden
                 .propositions
                 .iter()
-                .all(|proposition| similarities_get(candidate, &proposition.id) < threshold)
+                .all(|proposition| candidate_strength(candidate, &proposition.id) < threshold)
         })
         .count();
     let count = |status: &str| {
@@ -1014,10 +655,17 @@ pub fn score_with_polarity(
 pub fn summary_markdown(score: &AttributionScore) -> String {
     let mut out = String::new();
     let config = score.config;
-    out.push_str(&format!(
-        "# Stage 4: attributions\n\nMatching: {} cosine >= {:.2} and |claim time - approxSeconds| <= {:.0} s.\n\n",
-        score.similarity_model, config.similarity_threshold, config.time_window_seconds
-    ));
+    if score.similarity_model == LINKED_MATCHING {
+        out.push_str(&format!(
+            "# Stage 4: attributions\n\nMatching: the proposition each attribution names ({}) and |claim time - approxSeconds| <= {:.0} s.\n\n",
+            score.similarity_revision, config.time_window_seconds
+        ));
+    } else {
+        out.push_str(&format!(
+            "# Stage 4: attributions\n\nMatching: {} cosine >= {:.2} and |claim time - approxSeconds| <= {:.0} s.\n\n",
+            score.similarity_model, config.similarity_threshold, config.time_window_seconds
+        ));
+    }
     out.push_str(&format!(
         "- Candidates: {} ({} verified against the transcript bytes and speaker turns), {} attributions, {} candidates unattributed, {} match no golden proposition.\n",
         score.candidates,
@@ -1122,4 +770,42 @@ pub fn summary_markdown(score: &AttributionScore) -> String {
         }
     }
     out
+}
+
+/// The scorer's view of stance proposals: every proposal becomes a predicted attribution that
+/// names its proposition. A golden run is media, so a proposal without a media time is an error.
+pub fn mapped_from_proposals(
+    statements: &belief_cli::proposal::stance::StatementSet,
+    proposals: &[belief_cli::proposal::stance::StanceProposal],
+) -> Result<MappedCandidates, String> {
+    let attributions = proposals
+        .iter()
+        .map(|proposal| {
+            Ok(PredictedAttribution {
+                candidate: proposal.candidate,
+                person: proposal.person.clone(),
+                stance: proposal.stance.clone(),
+                kind: proposal.kind.clone(),
+                about_person: proposal.about_person.clone(),
+                attributed_stance: proposal.attributed_stance.clone(),
+                via: proposal.via.clone(),
+                hedged: proposal.hedged,
+                seconds: proposal
+                    .seconds
+                    .ok_or_else(|| format!("candidate {} has no media time", proposal.candidate))?,
+                quote: proposal.quote.clone(),
+                span: proposal.span,
+                segment_id: proposal.segment_id.clone(),
+                canonical_text: proposal.canonical_text.clone(),
+                proposition: Some(proposal.proposition.clone()),
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    Ok(MappedCandidates {
+        candidates: statements.candidates,
+        verified: statements.statements.len(),
+        attributions,
+        unattributed: statements.unattributed.clone(),
+        unresolved_holders: Vec::new(),
+    })
 }

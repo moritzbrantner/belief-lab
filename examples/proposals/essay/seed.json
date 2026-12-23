@@ -1,0 +1,12 @@
+{
+  "people": [
+    {"id": "essayist", "displayName": "The essayist"},
+    {"id": "lindqvist", "displayName": "Mara Lindqvist"},
+    {"id": "feld", "displayName": "Jonas Feld"}
+  ],
+  "propositions": [
+    {"id": "remote-productive", "text": "Remote work makes teams more productive.", "scope": "Knowledge-work teams"},
+    {"id": "offices-indispensable", "text": "Offices are indispensable for teams.", "scope": "Knowledge-work teams"},
+    {"id": "hybrid-settles", "text": "Hybrid schedules settle the dispute between remote and office work.", "scope": "Knowledge-work teams"}
+  ]
+}

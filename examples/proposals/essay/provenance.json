@@ -1,0 +1,9 @@
+{
+  "exporterName": "belief-lab-example",
+  "exporterRevision": "git:belief-lab-example-v1",
+  "sourceRepository": "example-essays",
+  "scopeId": "remote-work-essay",
+  "documentRevision": "sha256:example-remote-work-essay-v1",
+  "producerName": "hand-written-example-candidates",
+  "producerRevision": "commit:example-candidates-v1"
+}

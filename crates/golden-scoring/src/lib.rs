@@ -31,20 +31,11 @@ pub struct GoldenExpectations {
     pub expected_no_attribution: Vec<GoldenNoAttribution>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GoldenPerson {
-    pub id: String,
-    pub display_name: String,
-}
+/// A golden person is a source-local person of the investigation.
+pub use belief_cli::proposal::candidates::SourcePerson as GoldenPerson;
 
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct GoldenProposition {
-    pub id: String,
-    pub text: String,
-    pub scope: String,
-}
+/// A golden proposition is a scoped proposition of the investigation.
+pub use belief_cli::attribution::ScopedProposition as GoldenProposition;
 
 /// One approved attribution. `stance` is a belief-core stance or `no_stance_evidence`
 /// (no observation of a stance should exist). Reported positions name the reporter either as
@@ -116,23 +107,7 @@ impl GoldenExpectations {
     }
 }
 
-/// One producer-labelled speaker segment (e.g. pyannote `SPEAKER_00`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PredictedTurn {
-    pub speaker: String,
-    pub start_seconds: f64,
-    pub end_seconds: f64,
-}
-
-/// One timed transcript segment.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TimedText {
-    pub start_seconds: f64,
-    pub end_seconds: f64,
-    pub text: String,
-}
+pub use belief_cli::proposal::document::{PredictedTurn, TimedText, TimedWord};
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -396,15 +371,7 @@ fn quoted_fragments(evidence: &str) -> Vec<String> {
         .collect()
 }
 
-pub(crate) fn words(text: &str) -> Vec<String> {
-    text.to_lowercase()
-        .replace('’', "'")
-        .split(|c: char| !(c.is_alphanumeric() || c == '\''))
-        .map(|word| word.trim_matches('\''))
-        .filter(|word| !word.is_empty())
-        .map(str::to_string)
-        .collect()
-}
+pub(crate) use belief_cli::proposal::candidates::words;
 
 #[cfg(test)]
 mod tests {
@@ -472,20 +439,12 @@ mod tests {
 
     #[test]
     fn excerpts_are_found_only_near_their_turn() {
-        let near = [TimedText {
-            start_seconds: 1.0,
-            end_seconds: 3.0,
-            text: "Hello there, General!".into(),
-        }];
+        let near = [TimedText::new(1.0, 3.0, "Hello there, General!")];
         let score = score_transcript(&golden(), &near, 0.0, 0.8);
         assert_eq!(score.excerpts.len(), 2, "unquoted evidence is not scored");
         assert!(score.excerpts.iter().all(|excerpt| excerpt.found));
 
-        let far = [TimedText {
-            start_seconds: 8.0,
-            end_seconds: 9.0,
-            text: "hello there general".into(),
-        }];
+        let far = [TimedText::new(8.0, 9.0, "hello there general")];
         assert_eq!(score_transcript(&golden(), &far, 3.0, 0.8).found_share, 0.0);
     }
 }

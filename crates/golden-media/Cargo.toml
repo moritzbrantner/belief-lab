@@ -19,22 +19,14 @@ golden-scoring = { path = "../golden-scoring" }
 belief-cli = { path = "../../apps/belief-cli" }
 serde_json = "=1.0.157"
 sha2 = "=0.11.3"
-audio-analysis-transcription = { package = "moenarch-audio-analysis-transcription", git = "https://github.com/moritzbrantner/audio-analysis", rev = "bfe9ba2b5115460260286bb600de3c7490ad2c19", features = ["candle", "model-bundles", "pyannote-diarization", "audio-io"] }
-audio-analysis-speakers = { package = "moenarch-audio-analysis-speakers", git = "https://github.com/moritzbrantner/audio-analysis", rev = "bfe9ba2b5115460260286bb600de3c7490ad2c19", features = ["pyannote-diarization"] }
+audio-analysis-transcription = { package = "moenarch-audio-analysis-transcription", git = "https://github.com/moritzbrantner/audio-analysis", rev = "726786582a14cd4c1c2a14dbc53005bd01039633", features = ["candle", "model-bundles", "pyannote-diarization", "audio-io", "alignment"] }
+audio-analysis-speakers = { package = "moenarch-audio-analysis-speakers", git = "https://github.com/moritzbrantner/audio-analysis", rev = "726786582a14cd4c1c2a14dbc53005bd01039633", features = ["pyannote-diarization"] }
 # Stage 4 claim matching: multilingual-e5-base preset (nlp-stack#188), pinned to nlp-stack main.
 # Stage 4 polarity: the owner-chosen multilingual NLI preset (nlp-stack#195).
-text-classification = { package = "moenarch-text-classification", git = "https://github.com/moritzbrantner/nlp-stack", rev = "241e4c9056e509aede27f790429a4944c56ff916", features = ["onnx"] }
-text-embeddings = { package = "moenarch-text-embeddings", git = "https://github.com/moritzbrantner/nlp-stack", rev = "241e4c9056e509aede27f790429a4944c56ff916", features = ["candle", "model-bundles"] }
+text-classification = { package = "moenarch-text-classification", git = "https://github.com/moritzbrantner/nlp-stack", rev = "d2139d0c1234c98b250adc93347198153a7ea324", features = ["onnx"] }
+text-embeddings = { package = "moenarch-text-embeddings", git = "https://github.com/moritzbrantner/nlp-stack", rev = "d2139d0c1234c98b250adc93347198153a7ea324", features = ["candle", "model-bundles"] }
 
-# The producer's own source graph at that revision: its Cargo.toml Candle backport and the
-# moenarch-foundation revision from its .coding-tooling.source-deps.json.
+# The producers' own Candle backport (their Cargo.toml `[patch.crates-io]`). Both producers take
+# moenarch-foundation from crates.io with caret ranges, so no foundation patch is needed here.
 [patch.crates-io]
 candle-core = { git = "https://github.com/moritzbrantner/candle", rev = "b57f9eb7ccc6bf5cebf0c3822ed69573b06877a9", version = "0.10.2" }
-moenarch-audio-contracts = { git = "https://github.com/moritzbrantner/moenarch-foundation", rev = "9a162dfd44d3cae7f88ad993de79defc0ac94cd6" }
-moenarch-math-signal-core = { git = "https://github.com/moritzbrantner/moenarch-foundation", rev = "9a162dfd44d3cae7f88ad993de79defc0ac94cd6" }
-moenarch-media-core = { git = "https://github.com/moritzbrantner/moenarch-foundation", rev = "9a162dfd44d3cae7f88ad993de79defc0ac94cd6" }
-moenarch-model-runtime = { git = "https://github.com/moritzbrantner/moenarch-foundation", rev = "9a162dfd44d3cae7f88ad993de79defc0ac94cd6" }
-# Both producers patch runtime-onnx to this foundation revision for typed missing-runtime errors.
-moenarch-runtime-onnx = { git = "https://github.com/moritzbrantner/moenarch-foundation", rev = "cf8d6f1052ad1d5c567e797a56d3bb8910828920" }
-moenarch-runtime-core = { git = "https://github.com/moritzbrantner/moenarch-foundation", rev = "9a162dfd44d3cae7f88ad993de79defc0ac94cd6" }
-moenarch-tensor-data = { git = "https://github.com/moritzbrantner/moenarch-foundation", rev = "9a162dfd44d3cae7f88ad993de79defc0ac94cd6" }

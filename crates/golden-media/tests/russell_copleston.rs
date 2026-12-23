@@ -1,22 +1,26 @@
 //! Opt-in real-model golden test for the Russell–Copleston debate (belief-lab#63, stages 1–3).
 //!
 //! Stage 1 (acquire): the committed original yt-dlp audio stream, checked against its manifest.
-//! Stage 2 (transcribe): Whisper medium through audio-analysis's native Candle provider.
+//! Stage 2 (transcribe): Whisper medium through audio-analysis's native Candle provider, with
+//! word times from its CTC forced alignment (wav2vec2-base-960h).
 //! Stage 3 (who spoke when): pyannote community-1 through audio-analysis's native runtime.
 //! Both are scored against the owner-approved golden file; a per-stage report is written to
 //! `target/golden/russell-copleston-1948/report.json`.
 //!
-//! It also persists the transcript, the diarized turns and the stage-4 extraction document
-//! (`transcript.json`, `speaker-turns.json`, `stage4-document.json`), so stage 4
-//! (`tests/russell_copleston_stage4.rs`) re-runs without re-transcribing.
+//! It also persists the transcript with its aligned words, the diarized turns and the stage-4
+//! document (`transcript.json`, `speaker-turns.json`, `stage4-document.json`), so stage 4
+//! (`belief propose`) re-runs without re-transcribing. The document's speaker turns come from
+//! belief-lab's word-level join (`belief_cli::proposal::document::build_document`).
 //!
-//! Requires `GOLDEN_PYANNOTE_BUNDLE` (the approved local ONNX snapshot). Whisper medium is
-//! downloaded from Hugging Face on first use. `--features cuda` selects CUDA device 0
+//! Requires `GOLDEN_PYANNOTE_BUNDLE` (the approved local ONNX snapshot). Whisper medium and the
+//! alignment model are downloaded from Hugging Face on first use. `--features cuda` selects CUDA device 0
 //! with FP16 Whisper inference (and fails if unavailable); otherwise Whisper uses CPU.
 //! `GOLDEN_THREADS` caps CPU threads (default 4).
 use audio_analysis_transcription::{transcribe, TranscriptionPipelineRequest};
 use golden_scoring::stage4::build_document;
-use golden_scoring::{score_transcript, score_turns, GoldenExpectations, PredictedTurn, TimedText};
+use golden_scoring::{
+    score_transcript, score_turns, GoldenExpectations, PredictedTurn, TimedText, TimedWord,
+};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -28,6 +32,8 @@ const MIN_SPEECH_COVERAGE: f64 = 0.80;
 const EXCERPT_WINDOW_SECONDS: f64 = 3.0;
 const MIN_EXCERPT_WORD_RECALL: f64 = 0.8;
 const MIN_EXCERPTS_FOUND: f64 = 0.90;
+/// The producer's default forced-alignment model, named so the receipt records it.
+const ALIGNMENT_MODEL: &str = "facebook/wav2vec2-base-960h";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -98,6 +104,9 @@ fn stage1_3_transcript_and_speaker_turns_match_the_golden_file() {
     let request: TranscriptionPipelineRequest = serde_json::from_value(json!({
         "source": {"path": audio},
         "provider": {"kind": "candleWhisper", "modelId": "medium", "language": "en", "device": whisper_device},
+        // Word times from the producer's forced alignment, so the speaker join can split a
+        // transcript segment where the speakers change.
+        "alignment": {"enabled": true, "modelId": ALIGNMENT_MODEL},
         "diarization": {
             "enabled": true,
             "modelId": "pyannote/speaker-diarization-community-1",
@@ -114,13 +123,34 @@ fn stage1_3_transcript_and_speaker_turns_match_the_golden_file() {
         .segments
         .iter()
         .filter_map(|segment| {
+            // A word the aligner could not place leaves its segment to the per-segment join.
+            let words: Option<Vec<TimedWord>> = segment
+                .words()
+                .iter()
+                .map(|word| {
+                    Some(TimedWord {
+                        text: word.text.clone(),
+                        start_seconds: word.start_seconds()?,
+                        end_seconds: word.end_seconds()?,
+                    })
+                })
+                .collect();
             Some(TimedText {
                 start_seconds: segment.start_seconds()?,
                 end_seconds: segment.end_seconds()?,
                 text: segment.text.clone(),
+                words: words.unwrap_or_default(),
             })
         })
         .collect();
+    let alignment = response
+        .alignment
+        .as_ref()
+        .expect("alignment was requested");
+    let aligned_segments = transcript
+        .iter()
+        .filter(|segment| !segment.words.is_empty())
+        .count();
     let diarization = response
         .diarization
         .as_ref()
@@ -154,6 +184,7 @@ fn stage1_3_transcript_and_speaker_turns_match_the_golden_file() {
             "audioSha256": audio_sha256,
             "provider": response.provider,
             "modelId": response.model_id,
+            "alignmentModelId": alignment.model_id,
             "segments": transcript,
         }),
     );
@@ -190,6 +221,13 @@ fn stage1_3_transcript_and_speaker_turns_match_the_golden_file() {
                 "modelId": response.model_id,
                 "segments": transcript.len(),
                 "score": transcript_score,
+            },
+            "align": {
+                "provider": alignment.provider,
+                "modelId": alignment.model_id,
+                "words": alignment.word_count,
+                "alignedSegments": aligned_segments,
+                "speakerTurnsInDocument": document.segments.len(),
             },
             "speakerTurns": {
                 "modelId": diarization.model_id,

@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CASE = "russell-copleston-1948"
 GOLDEN = Path("fixtures/golden") / CASE / "expected-beliefs.json"
 OUTPUT = Path("target/golden") / CASE
+BASELINE = "claim-similarity"
 API_COMMIT = "d3613a0d0f281ce82c0087ecce743080a6bc5312"
 API_URL = "https://github.com/moritzbrantner/proposition-api.git"
 LLAMA_MODEL_SHA256 = "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
@@ -100,6 +101,9 @@ def stage13_cached(out: Path, audio_sha: str, bundle_sha: str) -> bool:
         and diarization.get("artifactSetSha256") == bundle_sha
         and transcript.get("modelId") == transcribe.get("modelId")
         and transcript.get("provider") == transcribe.get("provider")
+        # Word alignment decides where a speaker turn splits; a run saved without it is stale.
+        and transcript.get("alignmentModelId")
+        and transcript.get("alignmentModelId") == mapping(stages.get("align")).get("modelId")
         and turns.get("modelId") == diarization.get("modelId")
         and transcript.get("modelId")
         and turns.get("modelId")
@@ -255,12 +259,77 @@ def pinned_llama_server(checkout: Path, out: Path):
                 process.wait()
 
 
-def replay(root: Path, out: Path) -> int:
+def stance_golden(root: Path, out: Path, action: str, engine: str | None = None) -> int:
+    """`prepare` writes the seed and provenance; `score` replays stored decisions offline.
+
+    `score` returns 0 (accepted), 3 (scored, acceptance failed) or 1 (no complete stored run,
+    or one decided by another engine than `engine`).
+    """
+    required_tool("cargo")
+    args = ["cargo", "run", "--quiet", "-p", "golden-scoring", "--bin", "stance-golden", "--", action, str(root / GOLDEN), str(out)]
+    return command(args + ([engine] if engine else []), cwd=root)
+
+
+def propose_command(out: Path, tier: str, threads: str | None, engine: str = "llama-server") -> list[str]:
+    """The product command: the same `belief propose` any prepared source uses."""
+    args = [
+        "cargo", "run", "--release", "--quiet", "-p", "belief-cli", "--", "propose",
+        "--document", str(out / "stage4-document.json"),
+        "--candidates", str(out / "stage4-candidates.json"),
+        "--seed", str(out / "stance-seed.json"),
+        "--provenance", str(out / "stance-provenance.json"),
+        "--out", str(out),
+        "--profile", "semantic_research",
+        "--tier", tier,
+        "--engine", engine,
+    ]
+    return args + (["--threads", threads] if threads else [])
+
+
+def stance_stage(root: Path, out: Path, tier: str, engine_name: str = "llama-server") -> None:
+    """Stage 4b: stance decisions → proposals → score against the golden file."""
+    if stance_golden(root, out, "prepare"):
+        raise PipelineError("could not prepare the stance inputs from the golden file and candidates")
+    engine = f"{engine_name}:{tier}"
+    code = stance_golden(root, out, "score", engine)
+    if code in (0, 3):
+        print("Reuse: stored stance decisions and proposals (offline replay).")
+    else:
+        print(f"Compute: stance decisions with {engine_name} {tier} (stored after every batch; a rerun resumes).")
+        if engine_name == "llama-server":
+            required_tool("llama-server")
+        code = command(propose_command(out, tier, os.environ.get("GOLDEN_THREADS"), engine_name), cwd=root)
+        if code:
+            raise PipelineError(f"belief propose failed (exit {code})")
+        code = stance_golden(root, out, "score", engine)
+        if code not in (0, 3):
+            raise PipelineError(f"stance scoring failed (exit {code})")
+    if code == 3:
+        print("Warning: Stage 4 golden acceptance failed; the report and diagnostics were preserved.")
+
+
+def baseline_replay(root: Path, out: Path) -> int:
     required_tool("cargo")
     return command(
-        ["cargo", "run", "-p", "golden-scoring", "--bin", "stage4-diagnostics", "--", str(root / GOLDEN), str(out)],
+        ["cargo", "run", "-p", "golden-scoring", "--bin", "stage4-diagnostics", "--", str(root / GOLDEN), str(out / BASELINE)],
         cwd=root,
     )
+
+
+def claim_similarity_baseline(root: Path, out: Path) -> None:
+    """The earlier matcher (cue mapping + e5 cosine + NLI) on the same document and candidates."""
+    if baseline_replay(root, out) == 0:
+        print("Reuse: existing embeddings, NLI judgments and exact baseline score.")
+        return
+    print("Compute: multilingual-e5-base + mDeBERTa NLI (GOLDEN_DOWNLOAD_MODELS=1 fetches missing bundles).")
+    code = command(
+        ["cargo", "test", "--release", "--manifest-path", "crates/golden-media/Cargo.toml", "--test", "russell_copleston_stage4", "--", "--ignored", "--nocapture"],
+        cwd=root,
+    )
+    if baseline_replay(root, out):
+        raise PipelineError(f"the claim-similarity baseline did not produce a replayable score (exit {code})")
+    if code:
+        print("Warning: the claim-similarity baseline fails its acceptance, as recorded in the README.")
 
 
 def stage13_command(*, gpu: bool) -> list[str]:
@@ -271,7 +340,15 @@ def stage13_command(*, gpu: bool) -> list[str]:
 
 
 def run_pipeline(
-    root: Path, out: Path, *, replay_only: bool, api_dir: Path | None, gpu: bool = False
+    root: Path,
+    out: Path,
+    *,
+    replay_only: bool,
+    api_dir: Path | None,
+    gpu: bool = False,
+    tier: str = "workstation",
+    engine: str = "llama-server",
+    baseline: bool = False,
 ) -> None:
     required_tool("cargo")
     out.mkdir(parents=True, exist_ok=True)
@@ -279,9 +356,14 @@ def run_pipeline(
     with (out / ".pipeline.lock").open("a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if replay_only:
-            if replay(root, out):
+            code = stance_golden(root, out, "score")
+            if code not in (0, 3):
                 raise PipelineError("saved Stage 4 inputs are missing or stale; run without --replay-only")
-            print("Offline diagnostics ready; no model inference was needed.")
+            if code == 3:
+                print("Warning: Stage 4 golden acceptance failed; the report and diagnostics were preserved.")
+            if baseline and baseline_replay(root, out):
+                raise PipelineError("no saved claim-similarity baseline; run without --replay-only")
+            print("Offline replay ready; no model inference was needed.")
             return
 
         audio_sha, bundle_sha = source_fingerprint(root)
@@ -319,19 +401,12 @@ def run_pipeline(
             if code or not candidates_cached(out):
                 raise PipelineError(f"pinned proposition extraction failed (exit {code})")
 
-        if replay(root, out) == 0:
-            print("Reuse: existing embeddings, NLI judgments and exact scoring baseline.")
-        else:
-            print("Compute: multilingual-e5-base + mDeBERTa NLI; model bundles must be locally materialized.")
-            code = command(
-                ["cargo", "test", "--release", "--manifest-path", "crates/golden-media/Cargo.toml", "--test", "russell_copleston_stage4", "--", "--ignored", "--nocapture"],
-                cwd=root,
-            )
-            if replay(root, out):
-                raise PipelineError(f"NLP scoring did not produce a replayable baseline (exit {code})")
-            if code:
-                print("Warning: Stage 4 golden acceptance failed; diagnostics were preserved for review.")
+        stance_stage(root, out, tier, engine)
+        if baseline:
+            claim_similarity_baseline(root, out)
+        print(f"Summary: {out / 'attributions-summary.md'}")
         print(f"Diagnostics: {out / 'attributions-diagnostics.md'}")
+        print(f"Investigation: {out / 'belief-lab-investigation.json'} (with {out / 'belief-lab-evidence.json'})")
 
 
 def main() -> int:
@@ -343,9 +418,36 @@ def main() -> int:
         help="run Whisper medium on CUDA device 0 (requires a CUDA-capable Rust build; never silently falls back to CPU)",
     )
     parser.add_argument("--api-dir", type=Path, help="existing checkout of the exact pinned proposition-api commit")
+    parser.add_argument(
+        "--stance-tier",
+        default="workstation",
+        choices=("phone", "desktop", "high-memory", "workstation"),
+        help="pinned model tier that decides stance (default: workstation, Qwen3.5-9B)",
+    )
+    parser.add_argument(
+        "--stance-engine",
+        default="llama-server",
+        choices=("semif", "llama-server"),
+        help="decision engine: option-letter readout from a local llama-server serving the pinned GGUF "
+        "(default, minutes on a GPU) or the pinned SemIf adapter on the CPU (hours for this recording)",
+    )
+    parser.add_argument(
+        "--claim-similarity-baseline",
+        action="store_true",
+        help="also run the earlier matcher (e5 cosine + NLI) into claim-similarity/ for comparison",
+    )
     args = parser.parse_args()
     try:
-        run_pipeline(ROOT, ROOT / OUTPUT, replay_only=args.replay_only, api_dir=args.api_dir, gpu=args.gpu)
+        run_pipeline(
+            ROOT,
+            ROOT / OUTPUT,
+            replay_only=args.replay_only,
+            api_dir=args.api_dir,
+            gpu=args.gpu,
+            tier=args.stance_tier,
+            engine=args.stance_engine,
+            baseline=args.claim_similarity_baseline,
+        )
     except (PipelineError, OSError, subprocess.SubprocessError) as error:
         print(f"Stage 4: {error}", file=sys.stderr)
         return 1

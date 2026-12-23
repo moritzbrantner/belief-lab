@@ -33,7 +33,9 @@ fn run(args: Vec<String>) -> Result<(), String> {
         }
         [command, tier, directory] if command == "download-model" => {
             let tier = SemifModelTier::parse(tier).ok_or_else(|| {
-                format!("unknown model tier {tier:?}; use phone, desktop, or high-memory")
+                format!(
+                    "unknown model tier {tier:?}; use phone, desktop, high-memory, or workstation"
+                )
             })?;
             let path =
                 download_model(tier, Path::new(directory)).map_err(|error| error.to_string())?;
@@ -72,5 +74,5 @@ fn bootstrap(directory: &Path, backend: SemifInstallBackend) -> Result<(), Strin
 }
 
 fn usage() -> &'static str {
-    "usage:\n  belief-semif catalog\n  belief-semif bootstrap <directory> [torch|mlx|llamacpp]\n  belief-semif download-model <phone|desktop|high-memory> <directory>"
+    "usage:\n  belief-semif catalog\n  belief-semif bootstrap <directory> [torch|mlx|llamacpp]\n  belief-semif download-model <phone|desktop|high-memory|workstation> <directory>"
 }
