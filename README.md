@@ -56,7 +56,7 @@ Golden outputs for every case in `fixtures/explain/` are checked by `cargo test 
 
 ### Original-source golden test (Russell–Copleston, #63)
 
-`fixtures/golden/russell-copleston-1948/` holds the owner-approved expectations and the committed original audio stream. `audio/source.json` records where the audio came from and its digest. `cargo test --workspace` checks those bytes and the scoring code offline. The real-model run is opt-in. It runs real producer code from audio-analysis: Whisper medium (native Candle) with CTC forced alignment for word times, and pyannote community-1 (native ONNX). It scores golden-excerpt recall in the transcript and speaker-turn agreement (overall and per speaker), drafts claim candidates with proposition-api, proposes attributions with `belief propose`, scores them against the approved expectations, and writes a per-stage report to `target/golden/russell-copleston-1948/report.json`:
+`fixtures/golden/russell-copleston-1948/` holds the owner-approved expectations and the committed original audio stream. `audio/source.json` records where the audio came from and its digest. `cargo test --workspace` checks those bytes and the scoring code offline. The real-model run is opt-in. It runs real producer code from audio-analysis: Whisper medium (native Candle) with CTC forced alignment for word times, and pyannote community-1 (native ONNX). It scores golden-excerpt recall in the transcript and speaker-turn agreement (overall and per speaker), drafts claim candidates with proposition-api, proposes attributions with `belief propose`, scores them against the approved expectations, and writes a per-stage report to `.local/golden/russell-copleston-1948/report.json`:
 
 **One command** on your workstation (Python 3 standard library; no Python environment to install):
 
@@ -133,10 +133,10 @@ ORT_DYLIB_PATH=/path/to/libonnxruntime.so GOLDEN_PYANNOTE_BUNDLE=/path/to/approv
 # against its pinned Qwen3-8B llama-server; writes stage4-candidates.json.
 (cd ../proposition-api && scripts/llama-server.sh) &
 eval "$(../proposition-api/scripts/llama-server.sh --env)"
-bun crates/golden-media/stage4/extract.ts ../proposition-api target/golden/russell-copleston-1948
+bun crates/golden-media/stage4/extract.ts ../proposition-api .local/golden/russell-copleston-1948
 
 # Stage 4b: stance decisions and proposals with the product command, then the score.
-G=fixtures/golden/russell-copleston-1948/expected-beliefs.json; R=target/golden/russell-copleston-1948
+G=fixtures/golden/russell-copleston-1948/expected-beliefs.json; R=.local/golden/russell-copleston-1948
 cargo run -p golden-scoring --bin stance-golden -- prepare $G $R   # seed + provenance from the golden file
 cargo run --release -- propose --document $R/stage4-document.json --candidates $R/stage4-candidates.json \
   --seed $R/stance-seed.json --provenance $R/stance-provenance.json --out $R \

@@ -2,19 +2,19 @@
 //
 // Calls proposition-api's `llama-cpp` draft provider directly on the persisted
 // `stage4-document.json` and writes the raw candidates, diagnostics and receipts.
-// The provider is the pinned proposition-api commit (PRs #12, #14, #15 and #16, merged to main); a different or
+// The provider is the pinned proposition-api main commit (prompt draft-v4); a different or
 // dirty checkout is refused. Each llama-server completion is cached by request digest, so an
 // interrupted run resumes without recomputing finished windows (temperature 0, seed 0).
 //
 //   eval "$(<proposition-api>/scripts/llama-server.sh --env)"
 //   bun crates/golden-media/stage4/extract.ts <proposition-api checkout> \
-//     target/golden/russell-copleston-1948
+//     .local/golden/russell-copleston-1948
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-export const PROPOSITION_API_COMMIT = "d3613a0d0f281ce82c0087ecce743080a6bc5312";
+export const PROPOSITION_API_COMMIT = "613ba4f87d0b1a430e5b78c00130ab78fe40917d";
 
 const [apiDir, outDir] = process.argv.slice(2);
 if (!apiDir || !outDir) {
@@ -80,7 +80,6 @@ const output = {
   producer: {
     repository: "https://github.com/moritzbrantner/proposition-api",
     commit: PROPOSITION_API_COMMIT,
-    pullRequests: [12, 14, 15, 16], // merged to main
     provider: provider.id,
     promptVersion: LLAMA_DRAFT_PROMPT_VERSION,
     llamaModelFile: config.modelFile,
