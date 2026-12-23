@@ -21,7 +21,9 @@ jobs:
       install_command: ""
       format_command: cargo fmt --all -- --check
       lint_command: cargo clippy --workspace --all-targets -- -D warnings
-      test_command: cargo test --workspace && cargo run --quiet && python3 -m unittest discover -s scripts/tests -p 'test_russell_copleston_stage4.py'
+      # The last step resolves the opt-in golden crate (outside the workspace) against its lock
+      # file, so a dependency update that leaves its producer pins unresolvable fails here.
+      test_command: cargo test --workspace && cargo run --quiet && python3 -m unittest discover -s scripts/tests -p 'test_russell_copleston_stage4.py' && cargo metadata --locked --format-version 1 --manifest-path crates/golden-media/Cargo.toml > /dev/null
       cache_bun: false
       cache_cargo: true
       artifact_paths: ""

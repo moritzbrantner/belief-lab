@@ -152,7 +152,7 @@ cargo test --release --manifest-path $M --test russell_copleston_stage4 -- --ign
 cargo run -p golden-scoring --bin stage4-diagnostics -- $G $R/claim-similarity
 ```
 
-`crates/golden-media` sits outside the workspace, so ordinary builds never compile the model stacks. Whisper medium and the alignment model download on first use. `GOLDEN_THREADS` caps CPU threads (default 4); `--gpu` accelerates Whisper only, `--stance-engine llama-server` the stance decisions. The approved pyannote snapshot is the one audio-analysis's `loadCommunityDiarizationResources` materializes; its two gated PLDA inputs can come from a local Hugging Face cache of the pinned revision (the loader checks every digest).
+`crates/golden-media` sits outside the workspace, so ordinary builds never compile the model stacks. CI only resolves it against its lock file (`cargo metadata --locked`), so a dependency update that leaves its producer pins unresolvable fails the pull request; CI neither compiles nor runs it. Run outputs live in `.local/golden/`, not in `target/`, so a build-output cleanup does not delete transcripts, candidates and stored decisions. Whisper medium and the alignment model download on first use. `GOLDEN_THREADS` caps CPU threads (default 4); `--gpu` accelerates Whisper only, `--stance-engine llama-server` the stance decisions. The approved pyannote snapshot is the one audio-analysis's `loadCommunityDiarizationResources` materializes; its two gated PLDA inputs can come from a local Hugging Face cache of the pinned revision (the loader checks every digest).
 
 Stage 4 follows the owner decisions for #63 and #36 (`Q2`: Belief Lab joins candidates to speakers; `Q3`: a policy-gated semantic decision proposes the stance):
 
