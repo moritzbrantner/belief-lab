@@ -291,6 +291,21 @@ pub trait SemanticDecisionEngine {
         &self,
         request: &AuthorizedDecisionRequest,
     ) -> Result<SemanticDecisionReceipt, DecisionEngineError>;
+
+    /// Decides several authorized requests and returns one receipt per request, in order.
+    ///
+    /// The default decides them one at a time. An engine may share work between them (one model
+    /// load, a reused state prefix), but each receipt must still describe how its own decision
+    /// was read out, and any failure fails the whole call: there is no partial result.
+    fn decide_all(
+        &self,
+        requests: &[&AuthorizedDecisionRequest],
+    ) -> Result<Vec<SemanticDecisionReceipt>, DecisionEngineError> {
+        requests
+            .iter()
+            .map(|request| self.decide(request))
+            .collect()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

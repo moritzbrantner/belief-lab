@@ -6,13 +6,13 @@ Rust workspace with a thin static WebAssembly workbench; `cargo run` executes a 
 ## Read first
 
 - `docs/DECISION_ATLAS.md` is the owner-approved product-intent authority. Preserve its stable Question/Decision IDs; consult it before feature design and never infer owner approval from implemented behavior.
-- `README.md`, then the doc for the area you change: `docs/ARCHITECTURE.md`, `docs/POLICY.md`, `docs/EVIDENCE_INTERCHANGE.md`, `docs/SEMANTIC_DECISIONS.md`, `docs/INFERENCE.md`, `docs/STORE.md`.
+- `README.md`, then the doc for the area you change: `docs/ARCHITECTURE.md`, `docs/POLICY.md`, `docs/EVIDENCE_INTERCHANGE.md`, `docs/SEMANTIC_DECISIONS.md`, `docs/INFERENCE.md`, `docs/STORE.md`, `docs/PROPOSALS.md`.
 
 ## Layout
 
 | Crate | Role |
 | --- | --- |
-| `apps/belief-cli` | Top-level CLI (`cargo run`, `explain`, `decide`, `doctor`, `setup`, `semantic-demo`, `decide`, `suggest-relationships`, `workbench`) |
+| `apps/belief-cli` | Top-level CLI (`cargo run`, `explain`, `decide`, `propose`, `suggest-relationships`, `doctor`, `setup`, `semantic-demo`, `workbench`) and `belief_cli::proposal`, the path from a source document to unreviewed attribution proposals |
 | `belief-core` | Evidence, judgments, claims, beliefs, derivations, provenance, score semantics |
 | `belief-policy` | Fail-closed authorization over evidence and inference classes |
 | `evidence-interchange` | Versioned, policy-admitted references to producer-owned evidence |

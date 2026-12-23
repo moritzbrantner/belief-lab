@@ -1,0 +1,35 @@
+{
+  "note": "Hand-written claim candidates in the proposition-api candidate contract, so the example needs no extraction model. A real run takes them from the producer.",
+  "candidates": [
+    {
+      "canonicalText": "Remote work makes teams more productive.",
+      "evidence": {"quote": "remote work makes teams more productive", "start": 27, "end": 66, "segmentId": "paragraph-001"},
+      "speaker": "essayist",
+      "stanceCue": "asserted"
+    },
+    {
+      "canonicalText": "Mara Lindqvist is right about focused work.",
+      "evidence": {"quote": "she is right about focused work", "start": 76, "end": 107, "segmentId": "paragraph-001"},
+      "speaker": "essayist",
+      "stanceCue": "asserted"
+    },
+    {
+      "canonicalText": "Remote work helps new employees learn the job.",
+      "evidence": {"quote": "I doubt that it helps new employees learn the job", "start": 113, "end": 162, "segmentId": "paragraph-001"},
+      "speaker": "essayist",
+      "stanceCue": "hedged"
+    },
+    {
+      "canonicalText": "Offices are indispensable.",
+      "evidence": {"quote": "offices are indispensable", "start": 200, "end": 225, "segmentId": "paragraph-001"},
+      "speaker": "essayist",
+      "stanceCue": "asserted"
+    },
+    {
+      "canonicalText": "Whether hybrid schedules settle the dispute is an open question for the essayist.",
+      "evidence": {"quote": "Whether hybrid schedules settle the dispute is still an open question for me", "start": 227, "end": 303, "segmentId": "paragraph-001"},
+      "speaker": "essayist",
+      "stanceCue": "asserted"
+    }
+  ]
+}

@@ -3,6 +3,8 @@ pub enum SemifModelTier {
     Phone,
     Desktop,
     HighMemory,
+    /// Beyond SemIf's published ladder: the next size of the same model family.
+    Workstation,
 }
 
 impl SemifModelTier {
@@ -11,6 +13,7 @@ impl SemifModelTier {
             "phone" => Some(Self::Phone),
             "desktop" => Some(Self::Desktop),
             "high-memory" | "high_memory" => Some(Self::HighMemory),
+            "workstation" => Some(Self::Workstation),
             _ => None,
         }
     }
@@ -20,6 +23,7 @@ impl SemifModelTier {
             Self::Phone => "phone",
             Self::Desktop => "desktop",
             Self::HighMemory => "high-memory",
+            Self::Workstation => "workstation",
         }
     }
 
@@ -55,6 +59,16 @@ impl SemifModelTier {
                 gguf_bytes: 3_013_027_808,
                 gguf_sha256: "13c16f426047e2de38cd075bdade4a7bcbc8c774384876f677740cda65f8a983",
             },
+            Self::Workstation => SemifModelPin {
+                tier: self,
+                source: "Qwen/Qwen3.5-9B",
+                source_revision: "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+                gguf_repository: "bartowski/Qwen_Qwen3.5-9B-GGUF",
+                gguf_revision: "182be2fd6c7bc44887d88a91cb03ff009cc9f549",
+                gguf_file: "Qwen_Qwen3.5-9B-Q4_K_M.gguf",
+                gguf_bytes: 6_169_341_984,
+                gguf_sha256: "d784ce9eda1a5a7b51e8f705a9e6310844bf4f173654d115823c775fdea56d43",
+            },
         }
     }
 }
@@ -80,11 +94,12 @@ impl SemifModelPin {
     }
 }
 
-pub fn model_catalog() -> [SemifModelPin; 3] {
+pub fn model_catalog() -> [SemifModelPin; 4] {
     [
         SemifModelTier::Phone.pin(),
         SemifModelTier::Desktop.pin(),
         SemifModelTier::HighMemory.pin(),
+        SemifModelTier::Workstation.pin(),
     ]
 }
 

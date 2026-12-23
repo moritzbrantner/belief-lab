@@ -84,6 +84,7 @@ The CLI accepts one optional tier:
 | `phone` | Qwen3 0.6B Q8_0 | 639 MB |
 | `desktop` | MiniCPM5 2B Q4_K_M | 1.56 GB |
 | `high-memory` | Qwen3.5 4B Q4_K_M | 3.01 GB |
+| `workstation` | Qwen3.5 9B Q4_K_M | 6.17 GB |
 
 Examples:
 
@@ -127,6 +128,19 @@ cargo run -- decide examples/decisions/fixture.json  # deterministic, no model
 
 The first command validates and authorizes before preparing the pinned provider and selected model automatically. The result includes the original request and provider/inference provenance. See [Workbench](WORKBENCH.md) for the Pages examples, browser uploads, and build instructions.
 
+## Attribution proposals from a source
+
+```sh
+cargo run --release -- propose \
+  --document examples/proposals/essay/document.json \
+  --candidates examples/proposals/essay/candidates.json \
+  --seed examples/proposals/essay/seed.json \
+  --provenance examples/proposals/essay/provenance.json \
+  --out target/proposals/essay --profile semantic_research
+```
+
+This reads a source document, its claim candidates and the investigation's people and propositions, asks a pinned local model what each verified statement shows about each person's position, and writes unreviewed proposals as an evidence batch and an investigation for the people workbench. Decisions are stored after every batch, so a rerun resumes and `--stored-only` replays without a model. By default the model is read through a local `llama-server` (it must be on `PATH`; on the GPU when its build has one); `--engine semif` uses the pinned SemIf adapter on the CPU instead. See [Attribution proposals](PROPOSALS.md).
+
 ## Commands
 
 ```text
@@ -136,6 +150,9 @@ cargo run -- explain <evidence.json> [--judgments <file>] [--profile <name>] [--
                                   explain an evidence batch offline
 cargo run -- workbench            interactive local model UI
 cargo run -- decide <request.json> one bounded decision as JSON
+cargo run -- propose --document <file> --candidates <file> --seed <file> --provenance <file>
+                     --out <dir> --profile <name> [--engine semif|llama-server] [--tier <tier>]
+                                  propose person-belief attributions from a source document
 cargo run -- doctor [tier]        inspect prerequisites and local state
 cargo run -- setup [tier]         prepare pinned SemIf + model
 cargo run -- semantic-demo [tier] run real local semantic scoring

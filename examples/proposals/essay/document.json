@@ -1,0 +1,9 @@
+{
+  "id": "remote-work-essay",
+  "kind": "text",
+  "language": "en",
+  "text": "Mara Lindqvist argues that remote work makes teams more productive. I think she is right about focused work, but I doubt that it helps new employees learn the job. Jonas Feld, by contrast, holds that offices are indispensable. Whether hybrid schedules settle the dispute is still an open question for me.",
+  "segments": [
+    {"id": "paragraph-001", "speaker": "essayist", "start": 0, "end": 304}
+  ]
+}

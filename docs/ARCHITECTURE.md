@@ -86,4 +86,10 @@ The separately typed `ObservationConfidence`, `PersonConfidence` and `Conviction
 
 This source-local slice cannot perform real-world or cross-source person identity linking. It does not mutate the legacy inference or historical explanation path. Persisted attribution corrections, full investigation histories and shared person-link policy updates remain separate work.
 
+## Attribution proposals from a source
+
+`belief_cli::proposal` is the path from a source to unreviewed attributions: `document` joins a producer transcript to producer speaker turns on media time (per sentence, over the producer's aligned words), `candidates` holds the producer claim-candidate contract, and `stance` admits each verified statement as evidence, asks a `SemanticDecisionEngine` what it shows about a person's position on a scoped proposition, and maps the readings to proposals. `propose_attributions` is the single entry point for the `propose` CLI, the golden run and the tests; a prepared text and a recording differ only in their document. Transcription, alignment, diarization and claim extraction stay with their producers. See [Attribution proposals](PROPOSALS.md).
+
+`crates/golden-scoring` only scores: it re-exports those product types and compares proposals (each naming its proposition) with an owner-approved expectations file.
+
 The source-local person identity key includes **source repository, source scope, and producer-local subject ID**. Separate view IDs let homonymous local tokens in different repositories remain separate; combining them requires a separately authorized, reviewed identity link.

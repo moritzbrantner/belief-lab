@@ -50,7 +50,8 @@ class GoldenPipelineTests(unittest.TestCase):
     def stage13(self):
         write_json(
             self.out / "transcript.json",
-            {"audioSha256": self.audio_sha, "modelId": "whisper-medium", "provider": "candle", "segments": [1]},
+            {"audioSha256": self.audio_sha, "modelId": "whisper-medium", "provider": "candle",
+             "alignmentModelId": "wav2vec2", "segments": [1]},
         )
         write_json(
             self.out / "speaker-turns.json",
@@ -66,6 +67,7 @@ class GoldenPipelineTests(unittest.TestCase):
                 "stages": {
                     "acquire": {"audioSha256": self.audio_sha},
                     "transcribe": {"modelId": "whisper-medium", "provider": "candle"},
+                    "align": {"modelId": "wav2vec2"},
                     "speakerTurns": {"modelId": "pyannote-community-1", "artifactSetSha256": self.bundle_sha},
                 }
             },
@@ -106,6 +108,13 @@ class GoldenPipelineTests(unittest.TestCase):
         write_json(self.out / "report.json", {"stages": ["malformed"]})
         self.assertFalse(stage.stage13_cached(self.out, self.audio_sha, self.bundle_sha))
 
+    def test_stage13_cache_requires_word_alignment(self):
+        self.stage13()
+        transcript = stage.json_or_none(self.out / "transcript.json")
+        del transcript["alignmentModelId"]
+        write_json(self.out / "transcript.json", transcript)
+        self.assertFalse(stage.stage13_cached(self.out, self.audio_sha, self.bundle_sha))
+
     def test_extraction_cache_rejects_unpinned_or_stale_inputs(self):
         self.stage13()
         self.candidates()
@@ -126,21 +135,79 @@ class GoldenPipelineTests(unittest.TestCase):
         write_json(self.out / "stage4-candidates.json", extraction)
         self.assertFalse(stage.candidates_cached(self.out))
 
-    @patch.object(stage, "replay", return_value=0)
+    @patch.object(stage, "stance_golden", return_value=0)
     @patch.object(stage, "command", side_effect=AssertionError("model stages must be skipped"))
-    def test_complete_cached_run_only_replays(self, _command, replay):
+    def test_complete_cached_run_only_replays(self, _command, stance_golden):
         self.stage13()
         self.candidates()
         stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None, gpu=True)
         stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None)
-        self.assertEqual(replay.call_count, 2)
-        replay.assert_called_with(self.root, self.out)
+        # Each run prepares the inputs and replays the stored decisions of the requested engine.
+        self.assertEqual(
+            [call.args[2:] for call in stance_golden.call_args_list],
+            [("prepare",), ("score", "llama-server:workstation")] * 2,
+        )
 
-    @patch.object(stage, "replay", return_value=0)
+    @patch.object(stage, "stance_golden", return_value=0)
     @patch.object(stage, "command", side_effect=AssertionError("no model calls permitted"))
-    def test_replay_only_works_without_original_model_stages(self, _command, replay):
+    def test_replay_only_works_without_original_model_stages(self, _command, stance_golden):
         stage.run_pipeline(self.root, self.out, replay_only=True, api_dir=None)
-        replay.assert_called_once_with(self.root, self.out)
+        stance_golden.assert_called_once_with(self.root, self.out, "score")
+
+    @patch.object(stage, "stance_golden", return_value=1)
+    @patch.object(stage, "command", side_effect=AssertionError("no model calls permitted"))
+    def test_replay_only_refuses_a_run_without_stored_decisions(self, _command, _stance_golden):
+        with self.assertRaisesRegex(stage.PipelineError, "missing or stale"):
+            stage.run_pipeline(self.root, self.out, replay_only=True, api_dir=None)
+
+    # prepare ok, no stored decisions, then scored with a failed acceptance (exit 3).
+    @patch.object(stage, "stance_golden", side_effect=[0, 1, 3])
+    @patch.object(stage, "command", return_value=0)
+    def test_missing_stance_decisions_run_the_product_command(self, command, stance_golden):
+        self.stage13()
+        self.candidates()
+        stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None, tier="desktop")
+        self.assertEqual(command.call_count, 1)
+        propose = command.call_args.args[0]
+        self.assertIn("propose", propose)
+        self.assertEqual(propose[propose.index("--tier") + 1], "desktop")
+        self.assertEqual(propose[propose.index("--profile") + 1], "semantic_research")
+        self.assertEqual(propose[propose.index("--out") + 1], str(self.out))
+        self.assertEqual(propose[propose.index("--engine") + 1], "llama-server")
+        self.assertEqual(stance_golden.call_args.args[2:], ("score", "llama-server:desktop"))
+
+    @patch.object(stage, "stance_golden", side_effect=[0, 1, 0])
+    @patch.object(stage, "command", return_value=0)
+    def test_the_stance_engine_is_selectable_and_keys_the_stored_decisions(self, command, stance_golden):
+        self.stage13()
+        self.candidates()
+        stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None, engine="semif")
+        propose = command.call_args.args[0]
+        self.assertEqual(propose[propose.index("--engine") + 1], "semif")
+        # Decisions stored by another engine never count as this engine's run.
+        self.assertEqual(
+            [call.args[2:] for call in stance_golden.call_args_list[1:]],
+            [("score", "semif:workstation")] * 2,
+        )
+
+    @patch.object(stage, "stance_golden", side_effect=[0, 1])
+    @patch.object(stage, "command", return_value=1)
+    def test_a_failed_proposal_run_is_an_error(self, _command, _stance_golden):
+        self.stage13()
+        self.candidates()
+        with self.assertRaisesRegex(stage.PipelineError, "belief propose failed"):
+            stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None)
+
+    @patch.object(stage, "baseline_replay", return_value=0)
+    @patch.object(stage, "stance_golden", return_value=0)
+    @patch.object(stage, "command", side_effect=AssertionError("model stages must be skipped"))
+    def test_the_claim_similarity_baseline_is_opt_in(self, _command, _stance_golden, baseline_replay):
+        self.stage13()
+        self.candidates()
+        stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None)
+        baseline_replay.assert_not_called()
+        stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None, baseline=True)
+        baseline_replay.assert_called_once_with(self.root, self.out)
 
     @patch.object(stage, "command", side_effect=AssertionError("must fail before model stage"))
     def test_fresh_run_fails_with_explicit_gated_bundle_prerequisite(self, _command):
@@ -148,13 +215,16 @@ class GoldenPipelineTests(unittest.TestCase):
             with self.assertRaisesRegex(stage.PipelineError, "approved gated community-1"):
                 stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None)
 
-    @patch.object(stage, "replay", side_effect=[1, 0])
+    @patch.object(stage, "baseline_replay", side_effect=[1, 0])
+    @patch.object(stage, "stance_golden", return_value=0)
     @patch.object(stage, "command", return_value=101)
-    def test_golden_acceptance_failure_does_not_discard_replayable_outputs(self, command, replay):
+    def test_baseline_acceptance_failure_does_not_discard_replayable_outputs(
+        self, command, _stance_golden, baseline_replay
+    ):
         self.stage13()
         self.candidates()
-        stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None)
-        self.assertEqual(replay.call_count, 2)
+        stage.run_pipeline(self.root, self.out, replay_only=False, api_dir=None, baseline=True)
+        self.assertEqual(baseline_replay.call_count, 2)
         self.assertEqual(command.call_count, 1)
         self.assertIn("russell_copleston_stage4", command.call_args.args[0])
 
