@@ -6,6 +6,7 @@ let comparison = null;
 let initialized = false;
 let correctionTarget = null;
 let linkCorrectionTarget = null;
+let contextCorrectionTarget = null;
 let activeProposition = null;
 // The active investigation; its evidence batches and annotations live in the two editors.
 let investigation = null;
@@ -36,6 +37,7 @@ function status(value, failed = false) {
 function clearComparison() {
   comparison = null;
   $('relationships').replaceChildren();
+  $('context-distinctions').replaceChildren();
   $('comparison').replaceChildren();
   $('history').replaceChildren();
   $('current-revision').textContent = '';
@@ -472,7 +474,8 @@ function investigationView(report) {
   if (report.report === 'person_belief_investigation') return report;
   return {
     revision: report.revision, revision_reason: report.revision_reason, relationships: [], relationship_history: [],
-    propositions: [{ proposition: report.proposition, people: report.people, history: report.history || [], supersedes: report.supersedes || {}, since_revision: 1 }]
+    context_distinctions: [], context_distinction_history: [],
+    propositions: [{ proposition: report.proposition, people: report.people, history: report.history || [], supersedes: report.supersedes || {}, since_revision: 1, context_review: [], scoped_from: null }]
   };
 }
 function propositionText(view, id) {
@@ -501,6 +504,17 @@ function render(report) {
   const proposition = element('article');
   proposition.append(element('h3', entry.proposition.text), element('p', 'Scope: ' + entry.proposition.scope));
   proposition.append(element('small', 'One scoped proposition. Comparing people does not decide if it is true.'));
+  for (const id of entry.context_review) {
+    const marker = element('p', 'Possible context mismatch — under review: ');
+    marker.className = 'context-marker';
+    const link = element('a', id); link.href = '#context-' + id;
+    marker.append(link);
+    proposition.append(marker);
+  }
+  if (entry.scoped_from) {
+    const origin = view.context_distinctions.find((item) => item.id === entry.scoped_from);
+    proposition.append(element('p', 'Scoped from “' + propositionText(view, origin?.proposition_id) + '” by accepted context distinction ' + entry.scoped_from + '.'));
+  }
   $('proposition').append(proposition);
   for (const person of entry.people) $('comparison').append(personCard(person));
   $('current-revision').textContent = view.revision
@@ -519,7 +533,169 @@ function render(report) {
   }
   for (const [newId, oldId] of Object.entries(entry.supersedes || {})) $('current-revision').append(element('span', ' · ' + newId + ' supersedes ' + oldId));
   renderRelationships(view);
+  renderContextDistinctions(view);
   updateAssessmentOptions();
+  updateContextOptions();
+}
+const dimensionLabels = {
+  time: 'time or period', population: 'population', location: 'location', condition: 'condition', term_meaning: 'meaning of a term'
+};
+// Every observation passage recorded in any revision, so moved and historical ids stay readable.
+function passageOf(id) {
+  try {
+    const envelope = JSON.parse($('attribution-input').value);
+    const documents = envelope.revisions ? envelope.revisions.map((revision) => revision.document) : [envelope];
+    return documents.flatMap((document) => document.observations).find((item) => item.id === id)?.passage;
+  } catch { return undefined; }
+}
+function contextCard(view, item, current) {
+  const card = element('article'); card.className = 'person-card';
+  if (current) card.id = 'context-' + item.id;
+  card.append(element('h3', 'Possible context mismatch in “' + propositionText(view, item.proposition_id) + '”'));
+  card.append(element('p', 'Dimension: ' + dimensionLabels[item.dimension] + ' · ' + item.review_status));
+  const details = element('dl'); details.className = 'provenance-list';
+  appendDetail(details, 'Supporting passages', item.supporting_observation_ids.map((id) => id + ': “' + (passageOf(id) ?? 'unknown') + '”').join(' · '));
+  appendDetail(details, 'Reasoning', item.reasoning);
+  appendDetail(details, 'Confidence (distinction)', score(item.confidence_distinction));
+  item.scopes.forEach((scope, index) => appendDetail(details, 'Scoped proposition ' + (index + 1),
+    scope.proposition.text + ' — scope: ' + scope.proposition.scope + ' — observations: ' + (scope.observation_ids.join(', ') || 'none')));
+  appendDetail(details, 'Suggested by', item.suggested_by.replaceAll('_', ' '));
+  appendDetail(details, 'Review note', item.review_note);
+  if (item.supersedes) appendDetail(details, 'Corrects', item.supersedes);
+  if (item.accepted_in_revision) {
+    appendDetail(details, 'Accepted in revision', String(item.accepted_in_revision));
+    appendDetail(details, 'Moved observations', Object.entries(item.moved_observations).map(([newId, oldId]) => newId + ' supersedes ' + oldId).join(' · ') || 'none');
+  }
+  card.append(details);
+  card.append(element('small', 'A suggestion is neither a proven contradiction nor proof that the sources agree.'));
+  if (current && item.review_status !== 'accepted') {
+    const controls = element('div'); controls.className = 'toolbar';
+    for (const [label, action] of [['Accept', () => reviewContext(item.id, 'accepted')], ['Reject', () => reviewContext(item.id, 'rejected')], ['Correct', () => correctContext(item.id)]]) {
+      const button = element('button', label + ' ' + item.id); button.addEventListener('click', action); controls.append(button);
+    }
+    card.append(controls);
+  }
+  return card;
+}
+function renderContextDistinctions(view) {
+  for (const item of view.context_distinctions) $('context-distinctions').append(contextCard(view, item, true));
+  if (!view.context_distinctions.length) $('context-distinctions').append(element('p', 'No context distinctions.'));
+  const earlier = view.context_distinction_history.filter((snapshot) => snapshot.context_distinctions.length);
+  if (earlier.length) {
+    const detail = element('details');
+    detail.append(element('summary', 'Context distinction history'));
+    for (const snapshot of earlier) {
+      detail.append(element('h4', 'Revision ' + snapshot.revision + ' — ' + snapshot.reason));
+      for (const item of snapshot.context_distinctions) detail.append(contextCard(view, item, false));
+    }
+    $('context-distinctions').append(detail);
+  }
+}
+function updateContextOptions() {
+  for (const id of ['context-support', 'context-a-observations', 'context-b-observations']) {
+    const selected = new Set([...$(id).selectedOptions].map((option) => option.value));
+    $(id).replaceChildren();
+    try {
+      const document = currentAnnotation();
+      for (const observation of document.observations.filter((item) => inActiveProposition(document, item))) {
+        const option = element('option', observation.id + ' · ' + stanceLabel(observation.stance) + ' · ' + observation.passage);
+        option.value = observation.id; option.selected = selected.has(observation.id); $(id).append(option);
+      }
+    } catch { /* Incomplete editor input has no observations to assign. */ }
+  }
+}
+function selectedValues(id) { return [...$(id).selectedOptions].map((option) => option.value); }
+function suggestContext() {
+  try {
+    const snapshot = editableSnapshot();
+    const propositionId = activeProposition ?? snapshot.propositions[0]?.id;
+    snapshot.contextDistinctions ??= [];
+    const envelope = $('attribution-input').value.trim() ? JSON.parse($('attribution-input').value) : {};
+    const used = new Set((envelope.schemaVersion === 3 ? envelope.revisions : [])
+      .flatMap((revision) => (revision.document.contextDistinctions || []).map((item) => item.id)));
+    let next = 1;
+    while (used.has('context-' + next)) next++;
+    const id = 'context-' + next;
+    const scopes = ['a', 'b'].map((side, index) => ({
+      proposition: { id: id + '-scope-' + (index + 1), text: $('context-' + side + '-text').value.trim(), scope: $('context-' + side + '-scope').value.trim() },
+      observationIds: selectedValues('context-' + side + '-observations')
+    }));
+    if (scopes.some((scope) => !scope.proposition.text || !scope.proposition.scope)) throw Error('Each scoped proposition needs its wording and scope.');
+    const item = {
+      id, propositionId, dimension: $('context-dimension').value,
+      supportingObservationIds: selectedValues('context-support'),
+      reasoning: $('context-reasoning').value, scopes,
+      suggestedBy: 'analyst', review: { status: 'suggested' }
+    };
+    const confidence = numeric('context-confidence');
+    if (confidence !== null) item.confidenceDistinction = { value: confidence, assessedBy: 'analyst' };
+    if (contextCorrectionTarget !== null) {
+      item.supersedes = contextCorrectionTarget;
+      snapshot.contextDistinctions = snapshot.contextDistinctions.filter((entry) => entry.id !== contextCorrectionTarget);
+    }
+    snapshot.contextDistinctions.push(item);
+    commitRevision(snapshot);
+    cancelContextCorrection();
+    for (const field of ['context-reasoning', 'context-confidence', 'context-note', 'context-a-text', 'context-a-scope', 'context-b-text', 'context-b-scope']) $(field).value = '';
+  } catch (error) { status(String(error.message || error), true); }
+}
+// Accepting adds the scoped propositions and moves each assigned observation as a correction.
+function reviewContext(id, statusValue) {
+  try {
+    const snapshot = editableSnapshot();
+    const item = snapshot.contextDistinctions?.find((entry) => entry.id === id);
+    if (!item) throw Error('Context distinction is no longer current.');
+    item.review = { status: statusValue };
+    const note = $('context-note').value.trim();
+    if (note) item.review.note = note;
+    const supersedes = {};
+    if (statusValue === 'accepted') {
+      const used = allObservationIds();
+      const movedPeople = new Set();
+      for (const scope of item.scopes) {
+        snapshot.propositions.push(scope.proposition);
+        for (const old of scope.observationIds) {
+          const original = snapshot.observations.find((entry) => entry.id === old && entry.propositionId === item.propositionId);
+          if (!original) throw Error('Observation ' + old + ' is no longer on this proposition; correct the context distinction first.');
+          let next = 1;
+          while (used.has('manual-' + next)) next++;
+          const newId = 'manual-' + next; used.add(newId);
+          snapshot.observations = snapshot.observations.filter((entry) => entry.id !== old);
+          snapshot.observations.push({ ...original, id: newId, propositionId: scope.proposition.id });
+          supersedes[newId] = old;
+          movedPeople.add(original.personId);
+        }
+      }
+      // Assessments of P built on moved evidence no longer apply; history keeps them.
+      snapshot.assessments = snapshot.assessments.filter((entry) => entry.propositionId !== item.propositionId || !movedPeople.has(entry.personId));
+    }
+    commitRevision(snapshot, [], supersedes);
+    $('context-note').value = '';
+  } catch (error) { status(String(error.message || error), true); }
+}
+function correctContext(id) {
+  const item = editableSnapshot().contextDistinctions?.find((entry) => entry.id === id);
+  if (!item) return;
+  activeProposition = item.propositionId;
+  if (comparison) render(comparison);
+  $('context-dimension').value = item.dimension; $('context-reasoning').value = item.reasoning;
+  $('context-confidence').value = item.confidenceDistinction?.value ?? '';
+  for (const option of $('context-support').options) option.selected = item.supportingObservationIds.includes(option.value);
+  ['a', 'b'].forEach((side, index) => {
+    const scope = item.scopes[index];
+    $('context-' + side + '-text').value = scope?.proposition.text ?? '';
+    $('context-' + side + '-scope').value = scope?.proposition.scope ?? '';
+    for (const option of $('context-' + side + '-observations').options) option.selected = scope?.observationIds.includes(option.value) ?? false;
+  });
+  contextCorrectionTarget = id;
+  $('context-correction-status').textContent = 'Correcting ' + id + '. Suggesting creates a new context distinction; the original stays in history.';
+  $('cancel-context-correction').hidden = false;
+  $('revision-reason').focus();
+}
+function cancelContextCorrection() {
+  contextCorrectionTarget = null;
+  $('context-correction-status').textContent = '';
+  $('cancel-context-correction').hidden = true;
 }
 function relationshipCard(view, link, current) {
   const card = element('article'); card.className = 'person-card';
@@ -531,6 +707,14 @@ function relationshipCard(view, link, current) {
   appendDetail(details, 'Reasoning', link.reasoning);
   appendDetail(details, 'Confidence (relationship)', score(link.confidence_relation));
   appendDetail(details, 'Suggested by', link.suggested_by.replaceAll('_', ' '));
+  const receipt = link.receipt;
+  if (receipt) {
+    appendDetail(details, 'Model', receipt.provider + ' · ' + receipt.model + ' @ ' + receipt.model_revision + ' (' + receipt.runtime + ')');
+    appendDetail(details, 'Selected option', receipt.selected_option.replaceAll('_', ' ') + ' (A = ' + receipt.proposition_a + ', B = ' + receipt.proposition_b + ')');
+    appendDetail(details, 'Option scores (conditional option probabilities, not confidence)', Object.entries(receipt.scores).map(([id, value]) => id.replaceAll('_', ' ') + ' ' + value.toFixed(3)).join(' · '));
+    appendDetail(details, 'Authorized evidence', receipt.evidence_ids.join(', ') + ' under ' + receipt.policy_profile);
+    appendDetail(details, 'Prompt SHA-256', receipt.prompt_sha256);
+  }
   appendDetail(details, 'Review note', link.review_note);
   if (link.supersedes) appendDetail(details, 'Corrects', link.supersedes);
   card.append(details);
@@ -783,6 +967,8 @@ $('reassess').addEventListener('click', reassessPerson);
 $('add-proposition').addEventListener('click', addProposition);
 $('suggest-link').addEventListener('click', suggestRelationship);
 $('cancel-link-correction').addEventListener('click', cancelLinkCorrection);
+$('suggest-context').addEventListener('click', suggestContext);
+$('cancel-context-correction').addEventListener('click', cancelContextCorrection);
 $('proposition-select').addEventListener('change', () => {
   activeProposition = $('proposition-select').value;
   cancelCorrection();
@@ -814,6 +1000,7 @@ try {
   $('reassess').disabled = false;
   $('add-proposition').disabled = false;
   $('suggest-link').disabled = false;
+  $('suggest-context').disabled = false;
   $('download-annotations').disabled = false;
   for (const id of ['new-investigation', 'export-project', 'delete-investigation']) $(id).disabled = false;
   $('storage-status').textContent = storage.label;

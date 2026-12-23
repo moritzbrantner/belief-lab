@@ -114,8 +114,28 @@
     <p id="link-correction-status" role="status"></p>
     <div id="relationships"></div>
   </section>
+  <section aria-labelledby="context-heading">
+    <h2 id="context-heading">5. Review a possible context mismatch</h2>
+    <p class="note">If people seem to disagree about the active proposition but may mean different times, populations, places, conditions or meanings of a term, flag it here. While it is suggested, the proposition keeps its comparison and any conflict. Accepting adds the two scoped propositions and moves the assigned observations onto them as corrections; the originals stay in the proposition's history and its affected assessments become unassessed.</p>
+    <div class="attribution-form">
+      <label>Context dimension <select id="context-dimension"><option value="time">Time or period</option><option value="population">Population</option><option value="location">Location</option><option value="condition">Condition</option><option value="term_meaning">Meaning of a term</option></select></label>
+      <label>Supporting passages <select id="context-support" multiple size="4"></select></label>
+      <label class="wide">Reasoning <textarea id="context-reasoning" rows="2" placeholder="Which passages point to different contexts, and why"></textarea></label>
+      <label>Confidence (distinction) <input id="context-confidence" type="number" min="0" max="1" step="0.01" placeholder="Unknown"></label>
+      <label class="wide">First scoped wording <input id="context-a-text" autocomplete="off"></label>
+      <label class="wide">First scope <input id="context-a-scope" autocomplete="off" placeholder="Population, period, definitions, conditions"></label>
+      <label>Observations for the first scope <select id="context-a-observations" multiple size="4"></select></label>
+      <label class="wide">Second scoped wording <input id="context-b-text" autocomplete="off"></label>
+      <label class="wide">Second scope <input id="context-b-scope" autocomplete="off" placeholder="Population, period, definitions, conditions"></label>
+      <label>Observations for the second scope <select id="context-b-observations" multiple size="4"></select></label>
+      <label class="wide">Distinction note <input id="context-note" autocomplete="off" placeholder="Optional, used when accepting or rejecting"></label>
+    </div>
+    <div class="toolbar"><button id="suggest-context" disabled>Suggest context distinction</button><button id="cancel-context-correction" hidden>Cancel correction</button></div>
+    <p id="context-correction-status" role="status"></p>
+    <div id="context-distinctions"></div>
+  </section>
   <section aria-labelledby="comparison-heading">
-    <h2 id="comparison-heading">5. Compare attributed positions</h2>
+    <h2 id="comparison-heading">6. Compare attributed positions</h2>
     <div id="proposition"></div>
     <div id="comparison" class="person-grid"></div>
     <p id="current-revision"></p>

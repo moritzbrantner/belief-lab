@@ -12,7 +12,7 @@ Rust workspace with a thin static WebAssembly workbench; `cargo run` executes a 
 
 | Crate | Role |
 | --- | --- |
-| `apps/belief-cli` | Top-level CLI (`cargo run`, `explain`, `decide`, `propose`, `doctor`, `setup`, `semantic-demo`, `workbench`) and `belief_cli::proposal`, the path from a source document to unreviewed attribution proposals |
+| `apps/belief-cli` | Top-level CLI (`cargo run`, `explain`, `decide`, `propose`, `suggest-relationships`, `doctor`, `setup`, `semantic-demo`, `workbench`) and `belief_cli::proposal`, the path from a source document to unreviewed attribution proposals |
 | `belief-core` | Evidence, judgments, claims, beliefs, derivations, provenance, score semantics |
 | `belief-policy` | Fail-closed authorization over evidence and inference classes |
 | `evidence-interchange` | Versioned, policy-admitted references to producer-owned evidence |

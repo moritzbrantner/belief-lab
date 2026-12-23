@@ -1,7 +1,9 @@
 //! Version-3 annotations: one investigation with several scoped propositions and reviewable
 //! semantic relationships between them (Decision 1.4.33). Each proposition is compared and
 //! replayed on its own; a relationship never creates, moves or supports a person attribution.
+use super::context::{self, ContextDistinctionInput, ContextDistinctionReport, ContextSnapshot};
 use super::history::{HistoryDocument, HistoryRevision, ReassessedPerson};
+use super::suggestion::{Claimed, ModelReceipt};
 use super::*;
 
 pub const INVESTIGATION_VERSION: u32 = 3;
@@ -17,26 +19,29 @@ pub(super) struct InvestigationDocument {
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct InvestigationRevision {
-    reason: String,
-    document: Snapshot,
+pub(super) struct InvestigationRevision {
+    pub(super) reason: String,
+    pub(super) document: Snapshot,
     #[serde(default)]
     reassessed: Vec<ReassessedPerson>,
     /// Corrected observation id -> the earlier observation it replaces.
     #[serde(default)]
-    supersedes: BTreeMap<String, String>,
+    pub(super) supersedes: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Snapshot {
-    propositions: Vec<ScopedProposition>,
+pub(super) struct Snapshot {
+    pub(super) propositions: Vec<ScopedProposition>,
     people: Vec<PersonInput>,
-    observations: Vec<ObservationInput>,
+    pub(super) observations: Vec<ObservationInput>,
     #[serde(default)]
     assessments: Vec<PersonAssessment>,
     #[serde(default)]
     relationships: Vec<RelationshipInput>,
+    /// Reviewable context distinctions (Decision 1.3.4).
+    #[serde(default)]
+    pub(super) context_distinctions: Vec<ContextDistinctionInput>,
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
@@ -57,14 +62,17 @@ struct RelationshipInput {
     /// The earlier relationship this one corrects.
     #[serde(default)]
     supersedes: Option<String>,
+    /// Required exactly when `suggestedBy` is `model`: the decision behind the suggestion.
+    #[serde(default)]
+    receipt: Option<ModelReceipt>,
 }
 
 #[derive(Debug, Deserialize, Clone, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Review {
-    status: String,
+pub(super) struct Review {
+    pub(super) status: String,
     #[serde(default)]
-    note: Option<String>,
+    pub(super) note: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -80,6 +88,8 @@ pub struct InvestigationReport {
     pub propositions: Vec<PropositionComparison>,
     pub relationships: Vec<RelationshipReport>,
     pub relationship_history: Vec<RelationshipSnapshot>,
+    pub context_distinctions: Vec<ContextDistinctionReport>,
+    pub context_distinction_history: Vec<ContextSnapshot>,
 }
 
 #[derive(Debug, Serialize)]
@@ -90,6 +100,10 @@ pub struct PropositionComparison {
     pub people: Vec<PersonReport>,
     pub history: Vec<HistoricalComparison>,
     pub supersedes: BTreeMap<String, String>,
+    /// Suggested context distinctions of this proposition still under review (Decision 1.3.4).
+    pub context_review: Vec<String>,
+    /// The accepted context distinction that added this scoped proposition.
+    pub scoped_from: Option<String>,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -109,6 +123,8 @@ pub struct RelationshipReport {
     pub review_status: String,
     pub review_note: Option<String>,
     pub supersedes: Option<String>,
+    /// The decision behind a model suggestion (`suggested_by` is `model`).
+    pub receipt: Option<ModelReceipt>,
 }
 
 #[derive(Debug, Serialize)]
@@ -135,6 +151,7 @@ pub(super) fn compare_investigation(
     // Propositions are immutable once introduced and cannot silently disappear.
     let mut introduced = BTreeMap::<String, (usize, ScopedProposition)>::new();
     let mut observation_owner = BTreeMap::<String, String>::new();
+    let mut moved = Vec::new();
     for (index, revision) in document.revisions.iter().enumerate() {
         let snapshot = &revision.document;
         if snapshot.propositions.is_empty() {
@@ -212,21 +229,35 @@ pub(super) fn compare_investigation(
         }
         for (new, old) in &revision.supersedes {
             if observation_owner.get(new) != observation_owner.get(old) {
-                return Err(invalid(
-                    "a correction must stay with the original observation's proposition",
-                ));
+                moved.push((index, new.clone(), old.clone()));
             }
         }
     }
 
-    let relationship_history = relationship_history(&document.revisions)?;
+    let relationship_history = relationship_history(&document.revisions, store)?;
+    let context = context::review(&document.revisions)?;
+    // Only accepting a context distinction moves an observation to another proposition.
+    if moved
+        .iter()
+        .any(|(index, new, old)| context.moves[*index].get(new) != Some(old))
+    {
+        return Err(invalid(
+            "a correction must stay with the original observation's proposition",
+        ));
+    }
+    let mut context_history = context.snapshots;
+    let current_context = context_history
+        .pop()
+        .ok_or_else(|| invalid("history has no current revision"))?
+        .context_distinctions;
 
     // Replay each proposition from the revision that introduced it, through the shared history rules.
     let mut propositions = Vec::new();
     for (first, proposition) in introduced.values() {
         let revisions = document.revisions[*first..]
             .iter()
-            .map(|revision| project(revision, proposition))
+            .zip(&context.moves[*first..])
+            .map(|(revision, moves)| project(revision, proposition, moves))
             .collect::<Vec<_>>();
         let report = history::compare_history(
             HistoryDocument::new(revisions),
@@ -242,6 +273,23 @@ pub(super) fn compare_investigation(
             people: report.people,
             history: report.history,
             supersedes: report.supersedes,
+            context_review: current_context
+                .iter()
+                .filter(|item| {
+                    item.proposition_id == proposition.id && item.review_status == "suggested"
+                })
+                .map(|item| item.id.clone())
+                .collect(),
+            scoped_from: current_context
+                .iter()
+                .find(|item| {
+                    item.accepted_in_revision.is_some()
+                        && item
+                            .scopes
+                            .iter()
+                            .any(|scope| scope.proposition.id == proposition.id)
+                })
+                .map(|item| item.id.clone()),
         });
     }
 
@@ -264,11 +312,18 @@ pub(super) fn compare_investigation(
         propositions,
         relationships: current.relationships,
         relationship_history: history,
+        context_distinctions: current_context,
+        context_distinction_history: context_history,
     })
 }
 
 /// The single-proposition view of one revision: every person, only this proposition's evidence.
-fn project(revision: &InvestigationRevision, proposition: &ScopedProposition) -> HistoryRevision {
+/// Observations moved here by a context distinction start fresh; the move is reported on it.
+fn project(
+    revision: &InvestigationRevision,
+    proposition: &ScopedProposition,
+    moves: &BTreeMap<String, String>,
+) -> HistoryRevision {
     let snapshot = &revision.document;
     let owned = |id: &Option<String>| id.as_deref() == Some(proposition.id.as_str());
     let observations = snapshot
@@ -305,7 +360,7 @@ fn project(revision: &InvestigationRevision, proposition: &ScopedProposition) ->
         revision
             .supersedes
             .iter()
-            .filter(|(new, _)| mine.contains(*new))
+            .filter(|(new, _)| mine.contains(*new) && !moves.contains_key(*new))
             .map(|(new, old)| (new.clone(), old.clone()))
             .collect(),
     )
@@ -313,6 +368,7 @@ fn project(revision: &InvestigationRevision, proposition: &ScopedProposition) ->
 
 fn relationship_history(
     revisions: &[InvestigationRevision],
+    store: &InMemoryBeliefStore,
 ) -> Result<Vec<RelationshipSnapshot>, Box<dyn Error>> {
     let mut seen = BTreeMap::<String, RelationshipInput>::new();
     let mut previous = BTreeSet::<String>::new();
@@ -351,10 +407,29 @@ fn relationship_history(
                     link.id
                 )));
             }
-            if !matches!(link.suggested_by.as_str(), "analyst" | "scripted_example") {
-                return Err(invalid(
-                    "suggestedBy must be analyst or scripted_example; model suggestions need their own receipts",
-                ));
+            match (link.suggested_by.as_str(), &link.receipt) {
+                ("model", Some(receipt)) => receipt.validate(
+                    &Claimed {
+                        id: &link.id,
+                        kind: &link.kind,
+                        from: &link.from_proposition_id,
+                        to: &link.to_proposition_id,
+                        has_confidence: link.confidence_relation.is_some(),
+                    },
+                    store,
+                )?,
+                ("model", None) => {
+                    return Err(invalid("a model-suggested relationship needs its receipt"))
+                }
+                ("analyst" | "scripted_example", None) => {}
+                ("analyst" | "scripted_example", Some(_)) => {
+                    return Err(invalid("only a model suggestion carries a receipt"))
+                }
+                _ => {
+                    return Err(invalid(
+                        "suggestedBy must be analyst, scripted_example or model",
+                    ))
+                }
             }
             if !matches!(
                 link.review.status.as_str(),
@@ -402,6 +477,7 @@ fn relationship_history(
                 review_status: link.review.status.clone(),
                 review_note: link.review.note.clone(),
                 supersedes: link.supersedes.clone(),
+                receipt: link.receipt.clone(),
             });
         }
         for link in &snapshot.relationships {

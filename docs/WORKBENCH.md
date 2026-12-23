@@ -75,7 +75,7 @@ Open `people.html` from the Pages workbench. The prepared `examples/person-attri
 
 The browser form records a new observation from an already imported evidence reference; it requires a source-local subject, scope, passage and offsets. Confidence (observation) and confidence (person) are separately assessed, conviction is self-reported or inferred, and empty values stay unknown. Recording a new observation invalidates the person's previous overall assessment instead of trusting it on changed evidence. Provenance shows source/producer revisions and the admitted evidence purpose. No JavaScript inference is performed.
 
-This is a prepared-source attribution surface, not a live producer integration or provenance verification service. The excerpt text/offsets are annotations supplied by the user, not independently matched to upstream bytes. The scripted fixture scores are demonstrative, not empirical or calibrated. The old `soft_truth` workbench remains a distinct historical/reference view. Comparison-context review, identity linking, full source bundles and missing-source recovery are not implemented yet; saved investigations and project files are described below. Annotation correction, withdrawal and reassessment history are supported as described below.
+This is a prepared-source attribution surface, not a live producer integration or provenance verification service. The excerpt text/offsets are annotations supplied by the user, not independently matched to upstream bytes. The scripted fixture scores are demonstrative, not empirical or calibrated. The old `soft_truth` workbench remains a distinct historical/reference view. Identity linking, full source bundles and missing-source recovery are not implemented yet; saved investigations, project files and investigator-entered context review are described below. Annotation correction, withdrawal and reassessment history are supported as described below.
 
 Run `npm --prefix site test` after `scripts/build-pages.sh` for a real-browser comparison, analyst-entry, score-separation and rejection regression. The test captures `target/person-belief-comparison.png` for owner acceptance.
 
@@ -108,10 +108,39 @@ Adding a second proposition or a relationship on `people.html` upgrades the anno
 A relationship joins two distinct propositions:
 
 - `kind` is `equivalence` (paraphrase or contextual equivalence), `implication` (from → to only, never the reverse) or `partial_overlap`.
-- Each relationship requires a `context` and source-grounded `reasoning`. `confidenceRelation` is optional. `suggestedBy` is `analyst` or `scripted_example`; model suggestions come later with their own receipts.
+- Each relationship requires a `context` and source-grounded `reasoning`. `confidenceRelation` is optional. `suggestedBy` is `analyst`, `scripted_example` or `model`; a `model` suggestion carries a `receipt` (see below) and no other kind may.
 - `review.status` is `suggested`, `accepted` or `rejected`, with an optional note. Accepting or rejecting changes only the review. Changing the claim is a correction under a new id with `supersedes`; the original stays in `relationship_history`.
 
 A relationship never merges propositions or creates, moves or supports a person attribution. An assessment of Q may cite only Q's observations, so "A endorses P" and "P implies Q" never become "A endorses Q".
+
+### Model-suggested relationships (native only)
+
+```sh
+cargo run -- suggest-relationships <id>.belief-project.json --tier phone \
+  --profile multimodal_research --policy BELIEF_ALLOW_CROSS_SOURCE_JOIN=true --output suggested.json
+```
+
+The command reads an exported project (or a saved one from the native data directory) whose annotations are version 3. For every pair of current propositions that no relationship joins yet (including rejected ones), it asks SemIf one question with five options: `equivalence`, `a_implies_b`, `b_implies_a`, `partial_overlap` and `unrelated`. The state holds only the two propositions' wording and scope. The request cites the evidence of both propositions' current observations and passes the normal policy check first; a pair with no observations, or one the policy refuses (for example a cross-source join under `semantic_research`), is skipped and no model is prepared for it.
+
+- `unrelated`, or a selected option scored below `--min-score` (default 0.5), suggests nothing. Absent support leaves the pair unresolved.
+- Otherwise one revision (reason from `--reason`) adds each suggestion as `link-N` with `suggestedBy: "model"`, `review.status: "suggested"`, the two scopes as `context`, a reasoning line naming the model and the selected option, and a `receipt`: request id, the propositions asked about as A and B, provider, model and their revisions, runtime, prompt SHA-256, readout, policy profile, evidence ids, all option scores and the selected option.
+- The receipt is checked whenever the project is opened: scores must be normalized over exactly those options, the selected option must be the first highest-scored one, the relationship kind and direction must match it, every evidence id must be imported, and a model suggestion has no `confidenceRelation`. Option scores are conditional option probabilities, never relationship confidence.
+- Import the output into `people.html` to review it. The card shows the model, the selected option, every score and the authorized evidence. Accepting or rejecting keeps the receipt; **Correct** creates an analyst relationship that supersedes it.
+
+`--fixture-scores <file>` applies one explicitly simulated score map to every pair for offline use. Context-distinction suggestions are still investigator-entered only.
+
+
+## Context review (#37, Decision 1.3.4)
+
+When people seem to disagree about P but may mean different things, the investigator flags a **possible context mismatch** in `contextDistinctions` of a version-3 snapshot (owner answers on #37, 2026-10-22: investigator-entered only, no model suggestions yet).
+
+- A distinction names P (`propositionId`), a `dimension` (`time`, `population`, `location`, `condition` or `term_meaning`), the `supportingObservationIds` of P whose passages point to different contexts, `reasoning`, an optional `confidenceDistinction`, and at least two `scopes`. Each scope proposes a new scoped proposition and lists which of P's observations belong to it; unassigned observations stay on P.
+- `suggestedBy` and `review` follow the relationship rules. Reviewing changes only the review; changing the claim is a correction under a new id with `supersedes`. A distinction cannot be removed, only rejected or corrected.
+- **While suggested**, P's comparison, assessments and any conflict are unchanged. The report lists the distinction in P's `context_review`, and `people.html` shows a "possible context mismatch — under review" marker linking to it.
+- **Accepting** must happen in a later revision than the suggestion. That revision adds every scoped proposition exactly as suggested and moves each assigned observation as a correction: a new id on the scoped proposition, otherwise identical, with `supersedes` pointing at the original on P. No other correction may cross propositions. P's history keeps the originals, and P's assessments of the moved people become stale (the workbench removes them; they stay in P's history). The report records `accepted_in_revision` and `moved_observations`, and each scoped proposition names the distinction in `scoped_from`. An accepted distinction is final.
+- Rejecting moves nothing. Earlier states stay in `context_distinction_history`.
+
+A distinction is neither a proven contradiction nor proof that the sources agree; it never edits producer text or stored historical explanations.
 
 
 ## Saved investigations and project files (#35, slice 1)

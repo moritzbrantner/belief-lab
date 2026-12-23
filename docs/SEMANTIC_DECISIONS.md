@@ -79,6 +79,10 @@ Success exits 0; failures exit 2 with a structured error code (`usage`, `input_i
 
 Workflow hosts own scheduling, retries, cancellation, and fan-out/fan-in. They should persist the full result outside workflow history and return compact decision/judgment identifiers and summaries. Belief Lab imports no workflow runtime.
 
+## Relationship suggestions
+
+`cargo run -- suggest-relationships` uses the same authorization and engine boundary with a five-option question (`equivalence`, `a_implies_b`, `b_implies_a`, `partial_overlap`, `unrelated`) about two investigation propositions. Its result is not a judgment and feeds no inference: the receipt is stored on a reviewable `suggestedBy: "model"` relationship, and its option scores stay conditional option probabilities. See `docs/WORKBENCH.md`.
+
 ## Model panels
 
 `ModelPanel` groups judgments over one exact authorized request, proposition, and judgment specification. A member receipt must match the entire request, including evidence and state, even when IDs match. Members sort by judgment ID. `summary()` reports support, contradiction, and unknown counts and disagreement; these are descriptive counts, not belief scores.
