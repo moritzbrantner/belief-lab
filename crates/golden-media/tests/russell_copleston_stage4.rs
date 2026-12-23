@@ -1,15 +1,20 @@
-//! Opt-in stage 4 of the Russell–Copleston golden test (belief-lab#63): propositions,
-//! attributions and stance.
+//! Opt-in claim-similarity baseline for stage 4 of the Russell–Copleston golden test
+//! (belief-lab#63): the producer's stance cues mapped to attributions, linked to the golden
+//! propositions by embedding similarity and NLI polarity. The acceptance path is the stance
+//! stage (`belief propose` + `stance-golden score`); this baseline stays runnable so the two
+//! can be compared on the same document and candidates.
 //!
-//! Inputs, all under `target/golden/russell-copleston-1948/`:
+//! Inputs, under `target/golden/russell-copleston-1948/`:
 //! - `stage4-document.json` from the stage 1–3 test (transcript text, speaker turns, timing);
 //! - `stage4-candidates.json` from `stage4/extract.ts` (proposition-api `llama-cpp` draft, PR #12).
 //!
 //! Claims are matched to golden propositions with multilingual-e5-base (nlp-stack#188 preset) from
 //! the local `model-runtime` bundle (`TEXT_EMBEDDINGS_MODEL_DIR`, default
-//! `~/.cache/model-runtime`; never downloaded here). Writes `attributions-report.json`,
-//! `attributions-summary.md`, `similarities.json`, the belief-lab evidence batch and
-//! investigation, belief-lab's own report over them, and updates `report.json`.
+//! `~/.cache/model-runtime`; fetched only with `GOLDEN_DOWNLOAD_MODELS=1`). Everything is written
+//! under `claim-similarity/`: a copy of the two inputs, `attributions-report.json`,
+//! `attributions-summary.md`, `similarities.json`, `polarity.json`, the belief-lab evidence batch
+//! and investigation and belief-lab's own report over them. `report.json` gets a
+//! `claimSimilarityBaseline` stage.
 use belief_cli::attribution::{compare, ComparisonInput};
 use golden_scoring::interchange::{belief_lab_export, ExportProvenance};
 use golden_scoring::stage4::{
@@ -35,6 +40,8 @@ use text_embeddings::{
 const SIMILARITY_THRESHOLD: f64 = 0.92;
 /// Lowest threshold of the calibration sweep; NLI judges every pair at or above it.
 const SWEEP_MIN: f64 = 0.80;
+/// Subdirectory of the run that holds this baseline's inputs copy and outputs.
+const BASELINE_DIRECTORY: &str = "claim-similarity";
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
@@ -66,9 +73,13 @@ fn cosine(left: &[f32], right: &[f32]) -> f64 {
 #[test]
 #[ignore = "needs the stage 1-3 outputs, the stage-4 draft candidates and the cached e5 bundle"]
 fn stage4_attributions_match_the_golden_file() {
-    let out = root().join("target/golden/russell-copleston-1948");
+    // Reads the run's document and candidates; writes everything under `claim-similarity/`, so
+    // this baseline never overwrites the stance stage's report and investigation.
+    let run = root().join("target/golden/russell-copleston-1948");
+    let out = run.join(BASELINE_DIRECTORY);
+    std::fs::create_dir_all(&out).unwrap();
     let read = |name: &str| -> Vec<u8> {
-        std::fs::read(out.join(name)).unwrap_or_else(|error| {
+        std::fs::read(run.join(name)).unwrap_or_else(|error| {
             panic!(
                 "{name} is missing ({error}); run the stage 1-3 test and stage4/extract.ts first"
             )
@@ -91,10 +102,20 @@ fn stage4_attributions_match_the_golden_file() {
     );
     let candidates: Vec<Candidate> =
         serde_json::from_value(extraction["candidates"].clone()).unwrap();
+    // The offline replay reads one directory: keep the exact inputs beside the outputs.
+    for name in ["stage4-document.json", "stage4-candidates.json"] {
+        std::fs::write(out.join(name), read(name)).unwrap();
+    }
 
     // Embeddings: symmetric e5 input (`query: ` on both sides), L2-normalized by the preset.
     let started = Instant::now();
-    let mut options = EmbeddingPresetLoadOptions::default();
+    // Missing bundles fail the run unless the caller opts in to fetching the pinned presets.
+    let download = std::env::var_os("GOLDEN_DOWNLOAD_MODELS").is_some_and(|value| value == "1");
+    let mut options = EmbeddingPresetLoadOptions {
+        auto_download: download,
+        download_progress: download,
+        ..EmbeddingPresetLoadOptions::default()
+    };
     if std::env::var_os("TEXT_EMBEDDINGS_MODEL_DIR").is_none() {
         options.bundle_root =
             PathBuf::from(std::env::var("HOME").unwrap()).join(".cache/model-runtime");
@@ -176,7 +197,11 @@ fn stage4_attributions_match_the_golden_file() {
     // claim/proposition pair at or above the lowest swept threshold. Premise: the claim's
     // canonical text; hypothesis: the golden proposition. A missing bundle fails the test.
     let started = Instant::now();
-    let mut nli_options = NliPresetLoadOptions::default();
+    let mut nli_options = NliPresetLoadOptions {
+        auto_download: download,
+        download_progress: download,
+        ..NliPresetLoadOptions::default()
+    };
     if std::env::var_os("TEXT_CLASSIFICATION_MODEL_DIR").is_none() {
         nli_options.bundle_root =
             PathBuf::from(std::env::var("HOME").unwrap()).join(".cache/model-runtime");
@@ -370,10 +395,10 @@ fn stage4_attributions_match_the_golden_file() {
         &serde_json::to_value(belief_report).unwrap(),
     );
 
-    let report_path = out.join("report.json");
+    let report_path = run.join("report.json");
     if let Ok(bytes) = std::fs::read(&report_path) {
         let mut report: Value = serde_json::from_slice(&bytes).unwrap();
-        report["stages"]["attributions"] = json!({
+        report["stages"]["claimSimilarityBaseline"] = json!({
             "status": "run",
             "threshold": SIMILARITY_THRESHOLD,
             "candidates": score.candidates,
@@ -381,9 +406,9 @@ fn stage4_attributions_match_the_golden_file() {
             "hits": score.hits, "partial": score.partial, "misses": score.misses,
             "fabricated": score.fabricated.len(),
             "noAttributionHeld": score.no_attribution.iter().all(|rule| rule.held),
-            "report": "attributions-report.json",
+            "report": "claim-similarity/attributions-report.json",
         });
-        write("report.json", &report);
+        std::fs::write(&report_path, serde_json::to_string_pretty(&report).unwrap()).unwrap();
     }
     println!("{}", summary_markdown(&score));
 

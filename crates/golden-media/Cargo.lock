@@ -56,6 +56,39 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
+name = "audio-codec-algorithms"
+version = "0.8.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1254ebf6529f3763c491acfb5ab6e960809e3c75a38584cc664f8c5667fb7107"
+
+[[package]]
+name = "audioadapter"
+version = "5.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d1292ef9edf681b7426ed089004b021a42896492f58bd0c909ad44e5faec9ac4"
+
+[[package]]
+name = "audioadapter-buffers"
+version = "5.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46289a81a3bfa26d0f8b2415f8ca9decde9a66308a150568af5c102381b3c8ce"
+dependencies = [
+ "audioadapter",
+ "audioadapter-sample",
+ "num-traits",
+]
+
+[[package]]
+name = "audioadapter-sample"
+version = "5.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5258faecf4edbe35ec483bda9b1f7438e6b391891819269c6b5461aeaa0e8d7d"
+dependencies = [
+ "audio-codec-algorithms",
+ "num-traits",
+]
+
+[[package]]
 name = "autocfg"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -141,6 +174,7 @@ dependencies = [
  "semif-provider",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tokio",
  "wasm-bindgen",
 ]
@@ -1284,16 +1318,18 @@ dependencies = [
  "moenarch-text-classification",
  "moenarch-text-embeddings",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]
 name = "golden-scoring"
 version = "0.1.0"
 dependencies = [
+ "belief-cli",
+ "belief-policy",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]
@@ -1627,9 +1663,9 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 
 [[package]]
 name = "js-sys"
-version = "0.3.106"
+version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7883d941dae510fb2d978fc3fe018c71c9e2892fd38854de3e8b92c2e5ad9cc5"
+checksum = "8dc09d2154098bbf4ef54eab6b117a3c24cbbffe94046b16ee6d6d4510584d3a"
 dependencies = [
  "cfg-if",
  "futures-util",
@@ -1793,8 +1829,8 @@ dependencies = [
 
 [[package]]
 name = "moenarch-audio-analysis-core"
-version = "0.1.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=0551ba4c4d94a2f26f2383930c82cc5d6d071e25#0551ba4c4d94a2f26f2383930c82cc5d6d071e25"
+version = "0.2.0"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=726786582a14cd4c1c2a14dbc53005bd01039633#726786582a14cd4c1c2a14dbc53005bd01039633"
 dependencies = [
  "moenarch-audio-contracts",
  "moenarch-math-signal-core",
@@ -1807,8 +1843,8 @@ dependencies = [
 
 [[package]]
 name = "moenarch-audio-analysis-io"
-version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=0551ba4c4d94a2f26f2383930c82cc5d6d071e25#0551ba4c4d94a2f26f2383930c82cc5d6d071e25"
+version = "0.2.0"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=726786582a14cd4c1c2a14dbc53005bd01039633#726786582a14cd4c1c2a14dbc53005bd01039633"
 dependencies = [
  "hound",
  "moenarch-audio-analysis-core",
@@ -1820,8 +1856,8 @@ dependencies = [
 
 [[package]]
 name = "moenarch-audio-analysis-recognition"
-version = "0.1.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=0551ba4c4d94a2f26f2383930c82cc5d6d071e25#0551ba4c4d94a2f26f2383930c82cc5d6d071e25"
+version = "0.2.0"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=726786582a14cd4c1c2a14dbc53005bd01039633#726786582a14cd4c1c2a14dbc53005bd01039633"
 dependencies = [
  "moenarch-audio-analysis-core",
  "moenarch-audio-contracts",
@@ -1834,8 +1870,8 @@ dependencies = [
 
 [[package]]
 name = "moenarch-audio-analysis-speakers"
-version = "0.1.4"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=0551ba4c4d94a2f26f2383930c82cc5d6d071e25#0551ba4c4d94a2f26f2383930c82cc5d6d071e25"
+version = "0.2.0"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=726786582a14cd4c1c2a14dbc53005bd01039633#726786582a14cd4c1c2a14dbc53005bd01039633"
 dependencies = [
  "hex",
  "moenarch-audio-analysis-core",
@@ -1845,15 +1881,16 @@ dependencies = [
  "moenarch-runtime-core",
  "moenarch-runtime-onnx",
  "ndarray",
+ "rustfft",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
 ]
 
 [[package]]
 name = "moenarch-audio-analysis-transcription"
-version = "0.1.15"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=0551ba4c4d94a2f26f2383930c82cc5d6d071e25#0551ba4c4d94a2f26f2383930c82cc5d6d071e25"
+version = "0.2.0"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=726786582a14cd4c1c2a14dbc53005bd01039633#726786582a14cd4c1c2a14dbc53005bd01039633"
 dependencies = [
  "candle-core 0.10.2",
  "candle-nn 0.10.2",
@@ -1868,6 +1905,7 @@ dependencies = [
  "moenarch-model-runtime",
  "moenarch-runtime-core",
  "rayon",
+ "rubato",
  "rustfft",
  "serde",
  "serde_json",
@@ -1886,9 +1924,9 @@ dependencies = [
 
 [[package]]
 name = "moenarch-math-linear"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ac71230f722505817c305c1e8f35bee5bd20a64125061fbde5584c74fb0cd4d3"
+checksum = "44b20c5ef1a5950cc8036796d519f5fcec67f9fa5c83fd6ef29aad4a98a0a719"
 dependencies = [
  "moenarch-media-core",
  "moenarch-numbers-core",
@@ -1901,9 +1939,9 @@ dependencies = [
 
 [[package]]
 name = "moenarch-math-signal-core"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f9b714d2d56bbabe90257677401de40ad1af546885a207dcb11a973162fd052"
+checksum = "7094e6dd97d5324653abc275af11912252b9ab791c804a16d664e5606986820e"
 dependencies = [
  "moenarch-media-core",
  "moenarch-numbers-core",
@@ -1914,9 +1952,9 @@ dependencies = [
 
 [[package]]
 name = "moenarch-math-sparse-data"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d8ca4cf15eb2d5923ce18be2f387c6e98fc588baa77cf0f7c4f8d501176141f5"
+checksum = "539a84e2d9f115522a26c92c4a18c71a8d24ce2100a4c134fb37da2008f7d4d3"
 dependencies = [
  "moenarch-math-linear",
  "moenarch-media-core",
@@ -1940,8 +1978,9 @@ dependencies = [
 
 [[package]]
 name = "moenarch-model-runtime"
-version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/moenarch-foundation?rev=9a162dfd44d3cae7f88ad993de79defc0ac94cd6#9a162dfd44d3cae7f88ad993de79defc0ac94cd6"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fbab3795fafe1d1276df19272cb82cebf211209d8ee1fdc63531832f8d4a0e2"
 dependencies = [
  "hf-hub",
  "moenarch-runtime-core",
@@ -1951,9 +1990,9 @@ dependencies = [
 
 [[package]]
 name = "moenarch-numbers-core"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "946ba7f1839bf01bbdb148bd8d9d0625b0913f731e22b7797fbaf5a97e21d02d"
+checksum = "431b37c191177204206d11c6a10437721855e8fa7304f3fae9be66b5aca6e60f"
 dependencies = [
  "moenarch-media-core",
  "moenarch-runtime-core",
@@ -1965,8 +2004,9 @@ dependencies = [
 
 [[package]]
 name = "moenarch-runtime-core"
-version = "0.2.1"
-source = "git+https://github.com/moritzbrantner/moenarch-foundation?rev=9a162dfd44d3cae7f88ad993de79defc0ac94cd6#9a162dfd44d3cae7f88ad993de79defc0ac94cd6"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2c832a31d1cc5fa6fec2e0fa6cba2aaeae8d37e56bb268f1ac93778d733e3d08"
 dependencies = [
  "serde",
  "serde_json",
@@ -1974,8 +2014,9 @@ dependencies = [
 
 [[package]]
 name = "moenarch-runtime-onnx"
-version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/moenarch-foundation?rev=cf8d6f1052ad1d5c567e797a56d3bb8910828920#cf8d6f1052ad1d5c567e797a56d3bb8910828920"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a9107b8ea67aa8fe71fde49e2f8b449f9493b1e0eeab324c0e9de60b746c32e6"
 dependencies = [
  "ndarray",
  "ort",
@@ -1985,9 +2026,9 @@ dependencies = [
 
 [[package]]
 name = "moenarch-tensor-data"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5451b1075701eb3772d1ea3c12aec6c8637a7b232cfab97ef02a0befd6f850c2"
+checksum = "f9c685fe852959304c1b496e28ce89b26a9fb9384bc0b97e81f9028c9fec8425"
 dependencies = [
  "moenarch-media-core",
  "moenarch-runtime-core",
@@ -1998,7 +2039,7 @@ dependencies = [
 [[package]]
 name = "moenarch-text-classification"
 version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/nlp-stack?rev=5e472f92cde1261f49d24bd1b647c45cf70833f1#5e472f92cde1261f49d24bd1b647c45cf70833f1"
+source = "git+https://github.com/moritzbrantner/nlp-stack?rev=d2139d0c1234c98b250adc93347198153a7ea324#d2139d0c1234c98b250adc93347198153a7ea324"
 dependencies = [
  "moenarch-model-runtime",
  "moenarch-runtime-core",
@@ -2007,14 +2048,14 @@ dependencies = [
  "moenarch-text-lexical",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "tokenizers 0.23.2",
 ]
 
 [[package]]
 name = "moenarch-text-core"
 version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/nlp-stack?rev=5e472f92cde1261f49d24bd1b647c45cf70833f1#5e472f92cde1261f49d24bd1b647c45cf70833f1"
+source = "git+https://github.com/moritzbrantner/nlp-stack?rev=d2139d0c1234c98b250adc93347198153a7ea324#d2139d0c1234c98b250adc93347198153a7ea324"
 dependencies = [
  "moenarch-media-core",
  "moenarch-runtime-core",
@@ -2028,7 +2069,7 @@ dependencies = [
 [[package]]
 name = "moenarch-text-embeddings"
 version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/nlp-stack?rev=5e472f92cde1261f49d24bd1b647c45cf70833f1#5e472f92cde1261f49d24bd1b647c45cf70833f1"
+source = "git+https://github.com/moritzbrantner/nlp-stack?rev=d2139d0c1234c98b250adc93347198153a7ea324#d2139d0c1234c98b250adc93347198153a7ea324"
 dependencies = [
  "candle-core 0.11.1",
  "candle-nn 0.11.1",
@@ -2043,14 +2084,14 @@ dependencies = [
  "moenarch-vector-analysis-index",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "tokenizers 0.23.2",
 ]
 
 [[package]]
 name = "moenarch-text-lexical"
 version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/nlp-stack?rev=5e472f92cde1261f49d24bd1b647c45cf70833f1#5e472f92cde1261f49d24bd1b647c45cf70833f1"
+source = "git+https://github.com/moritzbrantner/nlp-stack?rev=d2139d0c1234c98b250adc93347198153a7ea324#d2139d0c1234c98b250adc93347198153a7ea324"
 dependencies = [
  "moenarch-math-sparse-data",
  "moenarch-runtime-core",
@@ -2061,9 +2102,9 @@ dependencies = [
 
 [[package]]
 name = "moenarch-vector-analysis-core"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f7e146fd70ca0378eff98f70251452b7338e4d7e34d733332ea17d2453741226"
+checksum = "e66b8707f9b9ee48c311e3e572cf80b423f482a5018d0e3c2ed9cbf6326448f4"
 dependencies = [
  "moenarch-media-core",
  "moenarch-numbers-core",
@@ -2074,9 +2115,9 @@ dependencies = [
 
 [[package]]
 name = "moenarch-vector-analysis-index"
-version = "0.2.0"
+version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9f57458eea54bbcce1b5d4445bb7d548b2363e9596e87431782205b526485c12"
+checksum = "977971e293e4470a4443119fa892f1356e64a60bf67af8f99e197844d6f37722"
 dependencies = [
  "moenarch-media-core",
  "moenarch-runtime-core",
@@ -2581,6 +2622,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "realfft"
+version = "3.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "538895ccf2006b473aafbe8d72770e21038961ab67aae34f3c577485fc703a7d"
+dependencies = [
+ "rustfft",
+]
+
+[[package]]
 name = "reborrow"
 version = "0.5.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2646,6 +2696,22 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "rubato"
+version = "5.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bea0c5a5abf647b38a9b1965cc00189af6a9988721a04e87a71c1721ea2ebff1"
+dependencies = [
+ "audioadapter",
+ "audioadapter-buffers",
+ "num-complex",
+ "num-integer",
+ "num-traits",
+ "realfft",
+ "visibility",
+ "windowfunctions",
 ]
 
 [[package]]
@@ -2813,7 +2879,7 @@ dependencies = [
  "semantic-decision",
  "serde",
  "serde_json",
- "sha2 0.11.1",
+ "sha2 0.11.3",
  "tempfile",
  "wait-timeout",
 ]
@@ -2912,9 +2978,9 @@ dependencies = [
 
 [[package]]
 name = "sha2"
-version = "0.11.1"
+version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "47d7069beb7d6ac7b9acd1039986e73443f24234f41074da099d6f994ac9ad19"
+checksum = "820083d430c52864bf834423fc988cbcf61685d6f9d22a765a64e3f6cfe3521c"
 dependencies = [
  "cfg-if",
  "cpufeatures 0.3.1",
@@ -3540,6 +3606,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
+name = "visibility"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d674d135b4a8c1d7e813e2f8d1c9a58308aee4a680323066025e53132218bd91"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "wait-timeout"
 version = "0.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3575,12 +3652,11 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen"
-version = "0.2.129"
+version = "0.2.130"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9bb54f33acc68fd454578d9820b0bde1a1a3d17aa17bb7b6595806d02886d409"
+checksum = "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c"
 dependencies = [
  "cfg-if",
- "once_cell",
  "rustversion",
  "serde",
  "wasm-bindgen-macro",
@@ -3589,9 +3665,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro"
-version = "0.2.129"
+version = "0.2.130"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2e29d0c35b16e224a7eeb5cd2d25e3e1968fbd65604117b44d3b789d00ee8535"
+checksum = "6e931a02a39abdbf66966fc35902b5ed58344750a70885bed4ebb3d8eaf28ed9"
 dependencies = [
  "quote",
  "wasm-bindgen-macro-support",
@@ -3599,9 +3675,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-macro-support"
-version = "0.2.129"
+version = "0.2.130"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6f501a8bc3719dba86ef8ae4728879c08001bea749eb1333ac5b91e040e2a6b7"
+checksum = "2ca4b54280e455bd831e33a6b8e734baf432fe63fbc35c42ac14ce67a043a53a"
 dependencies = [
  "bumpalo",
  "proc-macro2",
@@ -3612,9 +3688,9 @@ dependencies = [
 
 [[package]]
 name = "wasm-bindgen-shared"
-version = "0.2.129"
+version = "0.2.130"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "23f0c9c52aa7cd7d77769a4cfe2a9adb1b331f489a41d912ce14513d5ab995c6"
+checksum = "3b1f9c3798725016c6ee5f2f57869ec0831e8bbc0ab0310a86e787e97f41389e"
 dependencies = [
  "unicode-ident",
 ]
@@ -3680,6 +3756,15 @@ name = "winapi-x86_64-pc-windows-gnu"
 version = "0.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
+
+[[package]]
+name = "windowfunctions"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "90628d739333b7c5d2ee0b70210b97b8cddc38440c682c96fd9e2c24c2db5f3a"
+dependencies = [
+ "num-traits",
+]
 
 [[package]]
 name = "windows-link"
@@ -3966,23 +4051,3 @@ name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b"
-
-[[patch.unused]]
-name = "moenarch-audio-contracts"
-version = "0.1.0"
-source = "git+https://github.com/moritzbrantner/moenarch-foundation?rev=9a162dfd44d3cae7f88ad993de79defc0ac94cd6#9a162dfd44d3cae7f88ad993de79defc0ac94cd6"
-
-[[patch.unused]]
-name = "moenarch-math-signal-core"
-version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/moenarch-foundation?rev=9a162dfd44d3cae7f88ad993de79defc0ac94cd6#9a162dfd44d3cae7f88ad993de79defc0ac94cd6"
-
-[[patch.unused]]
-name = "moenarch-media-core"
-version = "0.1.0"
-source = "git+https://github.com/moritzbrantner/moenarch-foundation?rev=9a162dfd44d3cae7f88ad993de79defc0ac94cd6#9a162dfd44d3cae7f88ad993de79defc0ac94cd6"
-
-[[patch.unused]]
-name = "moenarch-tensor-data"
-version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/moenarch-foundation?rev=9a162dfd44d3cae7f88ad993de79defc0ac94cd6#9a162dfd44d3cae7f88ad993de79defc0ac94cd6"
