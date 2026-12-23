@@ -633,7 +633,7 @@ Usage:
                        [--policy KEY=VALUE]... [--json]
                                     Explain an evidence batch offline (exit 2 = input rejected)
   cargo run -- workbench            Open a local browser workbench for real models and
-                                    saved investigations [--site target/pages] [--data-dir DIR]
+                                    saved investigations [--site web/out] [--data-dir DIR]
   cargo run -- decide <request.json|-> Execute one authorized semantic decision as JSON
   cargo run -- propose --document <file> --candidates <file> --seed <file>
                        --provenance <file> --out <dir> --profile <name> [--tier <tier>]

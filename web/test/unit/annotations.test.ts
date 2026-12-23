@@ -24,7 +24,7 @@ import init from "../../wasm/belief_cli.js";
 const example = (name: string) =>
   JSON.parse(readFileSync(`../examples/person-attributions/${name}.json`, "utf8"));
 const batch = example("evidence") as NonNullable<StoredBatch["batch"]>;
-const sources = batch.evidence.filter((item) => item.subject);
+const sources = batch.evidence!.filter((item) => item.subject);
 
 beforeAll(() => init({ module_or_path: readFileSync("wasm/belief_cli_bg.wasm") }));
 
@@ -44,17 +44,10 @@ function check(annotations: Annotations) {
 
 const text = fc.string({ minLength: 1, maxLength: 20 }).filter((value) => Boolean(value.trim()));
 const step = fc.record({
-  action: fc.constantFrom(
-    ...([
-      "record",
-      "correct",
-      "withdraw",
-      "propose",
-      "relate",
-      "review",
-      "scope",
-      "accept",
-    ] as const),
+  // The last two depend on each other, so they come up more often.
+  action: fc.oneof(
+    fc.constantFrom("record", "correct", "withdraw", "propose", "relate", "review"),
+    fc.constantFrom("scope", "accept"),
   ),
   pick: fc.nat(),
   other: fc.nat(),
@@ -119,8 +112,9 @@ function edit(current: Annotations, proposition: string, move: Step): Edit | und
       return link && reviewRelationship(current, link.id, status, move.text);
     }
     case "scope": {
-      const [first, second] = here;
-      if (!first || !second || first.personId === second.personId) return undefined;
+      const [first] = here;
+      const second = here.find((item) => item.personId !== first!.personId);
+      if (!first || !second) return undefined;
       const side = (id: string) => ({ text: `${move.text} ${id}`, scope: id, observations: [id] });
       return suggestContext(
         current,
@@ -137,10 +131,14 @@ function edit(current: Annotations, proposition: string, move: Step): Edit | und
       );
     }
     case "accept": {
-      const item = choose(
-        contexts.filter(({ review }) => review.status === "suggested"),
-        move.pick,
+      // Refused once an assigned observation was corrected or withdrawn, and the page says so.
+      const present = new Set(document.observations.map(({ id }) => id));
+      const open = contexts.filter(
+        ({ review, scopes }) =>
+          review.status === "suggested" &&
+          scopes.every(({ observationIds }) => observationIds.every((id) => present.has(id))),
       );
+      const item = choose(open, move.pick);
       return item && reviewContext(current, item.id, status, move.text);
     }
   }

@@ -7,14 +7,15 @@ Examples are deliberately scripted: their scores are not live model predictions.
 ## Run models interactively
 
 ```sh
+scripts/build-pages.sh      # once, and again after the site changes
 cargo run -- workbench
 ```
 
-Open the complete URL printed by the command. The request is preloaded; select a model and click **Run analysis**. You can edit the request, upload a downloaded request JSON file, inspect scores and source provenance, and download the result. The interface supports English, German, Spanish, light/dark themes, and mobile layouts.
+Building the site needs [Bun](https://bun.sh), the Rust target `wasm32-unknown-unknown` and `wasm-bindgen-cli` 0.2.130 (see below). Open the complete URL printed by the command. The request is preloaded; select a model and click **Run analysis**. You can edit the request, upload a downloaded request JSON file, inspect scores and source provenance, and download the result. The interface supports English, German, Spanish, light/dark themes, and mobile layouts.
 
-Assets are embedded in the native executable: no Node, WebAssembly build, or separate web server is needed. Startup does not acquire models. The first authorized model request prepares the pinned SemIf environment and chosen model, with progress in the terminal. Subsequent requests reuse those resources. Select the explicitly scripted provider to exercise the same pipeline without models or network access.
+Startup does not acquire models. The first authorized model request prepares the pinned SemIf environment and chosen model, with progress in the terminal. Subsequent requests reuse those resources. Select the explicitly scripted provider to exercise the same pipeline without models or network access.
 
-The server binds only to `127.0.0.1` on an available port. Its session URL carries a random capability in the fragment; POST requests require that token and the exact local origin. The server serves only embedded assets, bounds uploads to 1 MiB and 15 seconds, and permits one analysis at a time. Closing the tab does not cancel an in-flight model operation; stop the command with Ctrl+C. The local adapter invokes the same validation, authorization, provider resolution, and execution function as `decide`; it is not a remotely hosted inference service.
+The server binds only to `127.0.0.1` on an available port. Its session URL carries a random capability in the fragment; POST requests require that token and the exact local origin. The server serves only the built site (`web/out`, or `--site DIR`), bounds uploads to 1 MiB and 15 seconds, and permits one analysis at a time. Without a built site the command says so and only answers requests. Closing the tab does not cancel an in-flight model operation; stop the command with Ctrl+C. The local adapter invokes the same validation, authorization, provider resolution, and execution function as `decide`; it is not a remotely hosted inference service.
 
 ## Run a model on a file
 
@@ -32,26 +33,27 @@ This authorizes the request before installing or invoking SemIf. First use downl
 rustup target add wasm32-unknown-unknown
 cargo install wasm-bindgen-cli --version 0.2.130 --locked
 scripts/build-pages.sh
-python3 -m http.server --directory target/pages 8765
+cd web && bun run preview    # http://localhost:4187/belief-lab/
 ```
 
-Open http://localhost:8765. Assets and downloadable examples are assembled under `target/pages`; no generated bundle is committed. Node is only needed for browser acceptance tests:
+The build writes `web/out`; no generated file is committed. The pages publish the committed files of `fixtures/explain/` and `examples/` for download. The browser tests start their own servers, and one group starts the native workbench with the scripted provider:
 
 ```sh
-npm --prefix site ci
-(cd site && npx playwright install chromium)
-npm --prefix site test
+cargo build -p belief-cli
+cd web
+bunx playwright install chromium
+bun run check
+bun run test:browser --workers=2
+# With a real model (prepares missing resources):
+BELIEF_REAL_MODEL=1 bun run test:browser --project=native
 ```
 
-The local browser acceptance test uses the scripted provider and starts its own native server:
+- `test/browser/journeys.spec.ts` follows a state machine of what a visitor can do through every address, choice, language, reload and step back.
+- `test/browser/site.spec.ts` compares every committed `explain` case in the browser with the output the command line is tested against.
+- `test/browser/people.spec.ts` covers attribution, history, relationships, context review and project files.
+- `test/unit/annotations.test.ts` sends random sequences of edits through the revision builder and has Rust read each result.
 
-```sh
-npm --prefix site run test:local
-# Explicit real-model browser acceptance (prepares missing resources):
-npm --prefix site run test:models
-```
-
-The Pages workflow builds and tests pull requests and deploys `main` after its browser checks pass. Rust workspace checks continue independently of browser tools and models.
+CI builds and tests pull requests and deploys `main` after these checks pass.
 
 ## Roadmap coverage
 
@@ -71,13 +73,11 @@ After setup, repeat with `HF_HUB_OFFLINE=1 PIP_NO_INDEX=1` to verify reuse of th
 
 ## Person-belief comparison on Pages
 
-Open `people.html` from the Pages workbench. The prepared `examples/person-attributions/` fixture contains a single scoped proposition, two distinct source-local people, explicit, reported, inferred, and quotation-only observations, exact investigator-supplied passages with offsets, and a three-score separation example. The people disagree, but the report contains **no truth verdict**.
+Open **People** (`/people/`) in the workbench. The prepared `examples/person-attributions/` fixture contains a single scoped proposition, two distinct source-local people, explicit, reported, inferred, and quotation-only observations, exact investigator-supplied passages with offsets, and a three-score separation example. The people disagree, but the report contains **no truth verdict**.
 
 The browser form records a new observation from an already imported evidence reference; it requires a source-local subject, scope, passage and offsets. Confidence (observation) and confidence (person) are separately assessed, conviction is self-reported or inferred, and empty values stay unknown. Recording a new observation invalidates the person's previous overall assessment instead of trusting it on changed evidence. Provenance shows source/producer revisions and the admitted evidence purpose. No JavaScript inference is performed.
 
 This is a prepared-source attribution surface, not a live producer integration or provenance verification service. The excerpt text/offsets are annotations supplied by the user, not independently matched to upstream bytes. The scripted fixture scores are demonstrative, not empirical or calibrated. The old `soft_truth` workbench remains a distinct historical/reference view. Identity linking, full source bundles and missing-source recovery are not implemented yet; saved investigations, project files and investigator-entered context review are described below. Annotation correction, withdrawal and reassessment history are supported as described below.
-
-Run `npm --prefix site test` after `scripts/build-pages.sh` for a real-browser comparison, analyst-entry, score-separation and rejection regression. The test captures `target/person-belief-comparison.png` for owner acceptance.
 
 Person annotations bind to the tuple `(sourceRepository, scopeId, subjectId)`. Identical names or subject tokens from different repositories never implicitly unify; the browser creates separate view records for collisions.
 
@@ -103,7 +103,7 @@ The Rust report derives each person's `assessment_status`:
 
 ## Several propositions and semantic relationships (#37, Decision 1.4.33)
 
-Adding a second proposition or a relationship on `people.html` upgrades the annotations to **version 3** (owner answer, 2026-10-22). A version-3 file is a revision history whose snapshots hold `propositions`, `people`, `observations` and `assessments` (each bound to a `propositionId`), and `relationships`. Version-1/2 files stay single-proposition files until then. **Active proposition** selects which proposition is recorded, assessed and compared. Each proposition keeps its own history from the revision that introduced it; propositions are immutable and cannot be removed.
+Adding a second proposition or a relationship on the People page upgrades the annotations to **version 3** (owner answer, 2026-10-22). A version-3 file is a revision history whose snapshots hold `propositions`, `people`, `observations` and `assessments` (each bound to a `propositionId`), and `relationships`. Version-1/2 files stay single-proposition files until then. **Active proposition** selects which proposition is recorded, assessed and compared. Each proposition keeps its own history from the revision that introduced it; propositions are immutable and cannot be removed.
 
 A relationship joins two distinct propositions:
 
@@ -125,7 +125,7 @@ The command reads an exported project (or a saved one from the native data direc
 - `unrelated`, or a selected option scored below `--min-score` (default 0.5), suggests nothing. Absent support leaves the pair unresolved.
 - Otherwise one revision (reason from `--reason`) adds each suggestion as `link-N` with `suggestedBy: "model"`, `review.status: "suggested"`, the two scopes as `context`, a reasoning line naming the model and the selected option, and a `receipt`: request id, the propositions asked about as A and B, provider, model and their revisions, runtime, prompt SHA-256, readout, policy profile, evidence ids, all option scores and the selected option.
 - The receipt is checked whenever the project is opened: scores must be normalized over exactly those options, the selected option must be the first highest-scored one, the relationship kind and direction must match it, every evidence id must be imported, and a model suggestion has no `confidenceRelation`. Option scores are conditional option probabilities, never relationship confidence.
-- Import the output into `people.html` to review it. The card shows the model, the selected option, every score and the authorized evidence. Accepting or rejecting keeps the receipt; **Correct** creates an analyst relationship that supersedes it.
+- Import the output on the People page to review it. The card shows the model, the selected option, every score and the authorized evidence. Accepting or rejecting keeps the receipt; **Correct** creates an analyst relationship that supersedes it.
 
 `--fixture-scores <file>` applies one explicitly simulated score map to every pair for offline use. Context-distinction suggestions are still investigator-entered only.
 
@@ -136,7 +136,7 @@ When people seem to disagree about P but may mean different things, the investig
 
 - A distinction names P (`propositionId`), a `dimension` (`time`, `population`, `location`, `condition` or `term_meaning`), the `supportingObservationIds` of P whose passages point to different contexts, `reasoning`, an optional `confidenceDistinction`, and at least two `scopes`. Each scope proposes a new scoped proposition and lists which of P's observations belong to it; unassigned observations stay on P.
 - `suggestedBy` and `review` follow the relationship rules. Reviewing changes only the review; changing the claim is a correction under a new id with `supersedes`. A distinction cannot be removed, only rejected or corrected.
-- **While suggested**, P's comparison, assessments and any conflict are unchanged. The report lists the distinction in P's `context_review`, and `people.html` shows a "possible context mismatch — under review" marker linking to it.
+- **While suggested**, P's comparison, assessments and any conflict are unchanged. The report lists the distinction in P's `context_review`, and the People page shows “Possible context mismatch under review” with a link to it.
 - **Accepting** must happen in a later revision than the suggestion. That revision adds every scoped proposition exactly as suggested and moves each assigned observation as a correction: a new id on the scoped proposition, otherwise identical, with `supersedes` pointing at the original on P. No other correction may cross propositions. P's history keeps the originals, and P's assessments of the moved people become stale (the workbench removes them; they stay in P's history). The report records `accepted_in_revision` and `moved_observations`, and each scoped proposition names the distinction in `scoped_from`. An accepted distinction is final.
 - Rejecting moves nothing. Earlier states stay in `context_distinction_history`.
 
@@ -145,10 +145,10 @@ A distinction is neither a proven contradiction nor proof that the sources agree
 
 ## Saved investigations and project files (#35, slice 1)
 
-`people.html` keeps several separate investigations (Decisions 1.1.4 and 1.1.6). Each has a name, one or more imported producer **evidence batches**, and its annotation history. Adding evidence imports another batch; a batch reusing an evidence id with different content is refused, and identical records count as already present. The legacy `soft_truth` explain workbench is not part of an investigation (owner answers on #35, 2026-10-22).
+The People page keeps several separate investigations (Decisions 1.1.4 and 1.1.6). Each has a name, one or more imported producer **evidence batches**, and its annotation history. Adding evidence imports another batch; a batch reusing an evidence id with different content is refused, and identical records count as already present. The legacy `soft_truth` explain workbench is not part of an investigation (owner answers on #35, 2026-10-22).
 
 - **Pages** saves investigations in the browser (IndexedDB). They never leave the device unless exported.
-- **Native:** `cargo run -- workbench [--site target/pages] [--data-dir DIR]` prints a second URL, `/people.html#token=…`, on stderr. It serves the same pages and WASM bundle from the built site (`scripts/build-pages.sh`). Investigations are saved as `<id>.json` files in the platform data directory (`~/.local/share/belief-lab/investigations/` on Linux) or `--data-dir`. Storage requests need the session token; writes also need the exact origin. A file is written only after the shared Rust rules accept the whole project.
+- **Native:** `cargo run -- workbench [--site web/out] [--data-dir DIR]` prints a second URL, `/belief-lab/people/#token=…`, on stderr. It serves the same built site as Pages. Investigations are saved as `<id>.json` files in the platform data directory (`~/.local/share/belief-lab/investigations/` on Linux) or `--data-dir`. Storage requests need the session token; writes also need the exact origin. A file is written only after the shared Rust rules accept the whole project.
 - **Export project** downloads `<id>.belief-project.json` (`belief_investigation_project`, version 1). It holds the investigation's evidence references and its full annotation history, but not original source files: full bundles and source recovery come in the next slice.
 - **Import project** replays the file through the same import, policy and attribution rules, so a malformed or tampered file (for example a rewritten earlier revision) is refused and the current state is kept. The import works offline once the page is loaded. If an investigation with the same id is already saved, the user chooses to replace it or to keep both.
 
@@ -157,7 +157,7 @@ The Rust boundary is `belief_cli::project::open_project` (WASM: `open_project_js
 
 ## Attribution revision history
 
-On `people.html`, provide a **Revision reason** before recording, correcting or withdrawing
+On the People page, provide a **Revision reason** before recording, correcting or withdrawing
 an observation, or reassessing a person. **Correct <observation ID>** loads that annotation
 into the form; recording creates a new ID with an explicit supersession link. Withdrawal
 removes the observation from the current comparison while retaining its earlier passage,

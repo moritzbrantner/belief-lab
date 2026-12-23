@@ -6,7 +6,6 @@ const evidence = {
     title: "From evidence to belief",
     intro:
       "Load an example or your own evidence. Inspect what the policy admits and how each belief was derived.",
-    inputs: "Example",
     example: "Example",
     load: "Load example",
     downloadEvidence: "Download evidence",
@@ -46,11 +45,9 @@ const evidence = {
     profileSetting: "Choose the profile using the policy selector.",
     complete: "Analysis complete.",
     invalidResult: "Expected belief_semantic_result@1.",
-    startupFailed: "Could not load the pipeline. Reload to retry",
     sources: "Edit the inputs",
     file: "File",
     preset: "Policy preset",
-
     nobelief: "No belief",
     noInferences: "This example has no judgments, so only the evidence is checked.",
     evidenceTitle: "Evidence",
@@ -62,7 +59,6 @@ const evidence = {
     title: "Von der Evidenz zur Überzeugung",
     intro:
       "Lade ein Beispiel oder eigene Evidenz. Prüfe, was die Richtlinie zulässt und wie Überzeugungen entstehen.",
-    inputs: "Beispiel",
     example: "Beispiel",
     load: "Beispiel laden",
     downloadEvidence: "Evidenz herunterladen",
@@ -103,11 +99,9 @@ const evidence = {
     profileSetting: "Wähle das Profil über die Profilauswahl.",
     complete: "Analyse abgeschlossen.",
     invalidResult: "belief_semantic_result@1 erwartet.",
-    startupFailed: "Pipeline konnte nicht geladen werden. Seite erneut laden",
     sources: "Eingaben bearbeiten",
     file: "Datei",
     preset: "Richtlinienvorgabe",
-
     nobelief: "Keine Überzeugung",
     noInferences: "Dieses Beispiel hat keine Urteile. Es wird nur die Evidenz geprüft.",
     evidenceTitle: "Evidenz",
@@ -120,7 +114,6 @@ const evidence = {
     title: "De la evidencia a la creencia",
     intro:
       "Carga un ejemplo o tu propia evidencia. Inspecciona qué admite la política y cómo se deriva cada creencia.",
-    inputs: "Ejemplo",
     example: "Ejemplo",
     load: "Cargar ejemplo",
     downloadEvidence: "Descargar evidencia",
@@ -161,11 +154,9 @@ const evidence = {
     profileSetting: "Elige el perfil con el selector de políticas.",
     complete: "Análisis completo.",
     invalidResult: "Se esperaba belief_semantic_result@1.",
-    startupFailed: "No se pudo cargar el motor. Recarga para reintentar",
     sources: "Edita las entradas",
     file: "Archivo",
     preset: "Política predefinida",
-
     nobelief: "Sin creencia",
     noInferences: "Este ejemplo no tiene juicios. Solo se comprueba la evidencia.",
     evidenceTitle: "Evidencia",
