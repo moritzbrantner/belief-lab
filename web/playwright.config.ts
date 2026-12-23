@@ -7,7 +7,7 @@ export default defineConfig({
   testDir: "test",
   testMatch: "browser/*.spec.ts",
   forbidOnly: Boolean(process.env.CI),
-  use: { baseURL: url },
+  use: { baseURL: url, actionTimeout: 10_000 },
   projects: [
     { name: "desktop", use: { ...devices["Desktop Chrome"] } },
     { name: "phone", use: { ...devices["Pixel 7"] } },

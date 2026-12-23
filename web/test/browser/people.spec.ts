@@ -556,9 +556,10 @@ test("a project moves to another device, works offline and cannot be tampered wi
   const researcher = person(entryOf(continued, "effects-2027").people, "researcher-b");
   expect(researcher.observations.map(({ evidence }) => evidence.id)).toContain("e-follow-up");
   expect(researcher.last_documented!.expressed_at).toEqual(["2026-09"]);
-  await comparison(away).getByText("Source and provenance").last().click();
-  await expect(comparison(away).getByText("1.5 s to 4.2 s", { exact: true })).toBeVisible();
-  await expect(comparison(away).getByText("scene:3", { exact: true })).toBeVisible();
+  const card = comparison(away).locator('[data-person="researcher-b"]').first();
+  await card.getByText("Source and provenance").last().click();
+  await expect(card.getByText("1.5 s to 4.2 s", { exact: true })).toBeVisible();
+  await expect(card.getByText("scene:3", { exact: true })).toBeVisible();
   const second = await downloaded(away, button(away, "Export project"));
   await device.setOffline(false);
   await check();
