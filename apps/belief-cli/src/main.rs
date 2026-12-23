@@ -1,3 +1,5 @@
+mod llama_readout;
+mod propose;
 mod workbench;
 
 use belief_cli::explain;
@@ -58,6 +60,9 @@ fn main() -> ExitCode {
 fn run(args: Vec<String>) -> Result<ExitCode, Box<dyn Error>> {
     if args.first().map(String::as_str) == Some("decide") {
         return Ok(run_decide(&args[1..]));
+    }
+    if args.first().map(String::as_str) == Some("propose") {
+        return propose::run(&args[1..]);
     }
     if args.first().map(String::as_str) == Some("explain") {
         return run_explain(&args[1..]);
@@ -494,6 +499,12 @@ Usage:
   cargo run -- workbench            Open a local browser workbench for real models and
                                     saved investigations [--site target/pages] [--data-dir DIR]
   cargo run -- decide <request.json|-> Execute one authorized semantic decision as JSON
+  cargo run -- propose --document <file> --candidates <file> --seed <file>
+                       --provenance <file> --out <dir> --profile <name> [--tier <tier>]
+                       [--engine semif|llama-server] [--min-option-score N]
+                       [--threads N] [--stored-only]
+                                    Propose person-belief attributions from a source document
+                                    with stored stance decisions (exit 2 = input rejected)
   cargo run -- setup [tier]         Install/update pinned SemIf and download a model
   cargo run -- semantic-demo [tier] Run a real local SemIf-backed decision
   cargo run -- doctor [tier]        Show local prerequisites and setup state

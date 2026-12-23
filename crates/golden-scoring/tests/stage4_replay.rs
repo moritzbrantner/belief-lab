@@ -39,6 +39,7 @@ fn replay_produces_diagnostics_and_refuses_baseline_or_document_drift() {
     let golden = GoldenExpectations::parse(&golden_value.to_string()).unwrap();
     let document = StageFourDocument {
         id: "test-document".into(),
+        kind: Default::default(),
         language: "en".into(),
         text: "God exists".into(),
         segments: vec![DocumentSegment {

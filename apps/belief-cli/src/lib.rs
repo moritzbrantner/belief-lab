@@ -5,6 +5,7 @@ pub mod explain;
 pub mod judgments;
 pub mod pipeline;
 pub mod project;
+pub mod proposal;
 pub mod render;
 
 #[cfg(target_arch = "wasm32")]

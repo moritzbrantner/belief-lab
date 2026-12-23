@@ -76,6 +76,7 @@ dependencies = [
  "semif-provider",
  "serde",
  "serde_json",
+ "sha2",
  "tokio",
  "wasm-bindgen",
 ]
@@ -247,6 +248,7 @@ name = "golden-scoring"
 version = "0.1.0"
 dependencies = [
  "belief-cli",
+ "belief-policy",
  "serde",
  "serde_json",
  "sha2",
