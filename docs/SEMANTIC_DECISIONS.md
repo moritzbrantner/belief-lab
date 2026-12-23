@@ -43,7 +43,7 @@ The adapter pins SemIf source revision:
 
 `1f2dea3e25379f9dfc98cb83c324f00ab5deda37`
 
-It also pins the source-model and GGUF revisions used by SemIf's published local model ladder.
+It also pins the source-model and GGUF revisions used by SemIf's published local model ladder (`phone`, `desktop`, `high-memory`), and one tier beyond it, `workstation`: Qwen3.5-9B, the next size of the same family, which is the default of `belief propose`.
 
 ```bash
 cargo run -- setup
@@ -103,4 +103,4 @@ Local llama.cpp scoring uses only the tokenizer cache prepared by setup, and pro
 
 The CLI's `llama-server` engine (`apps/belief-cli/src/llama_readout.rs`) is a second implementation of `SemanticDecisionEngine`. It starts a local `llama-server` with one of the pinned GGUF artifacts (size and SHA-256 verified first), refuses a server that reports another model file, writes SemIf's direct prompt (its system instruction and its JSON payload, byte for byte), renders it with the model's own chat template (thinking disabled), and reads the first-token log-probabilities of the option letters among the top 64 tokens, renormalized over the declared options. An option letter outside those tokens scores zero; no option letter at all is an error. Its receipts name the provider `llama-server`, the llama.cpp build, the model with its GGUF digest, the prompt digest and that readout.
 
-Both engines therefore put the same question to the same model; only the readout path differs (llama.cpp on a GPU, top-token probabilities, against SemIf's CPU logits over the answer slots). On the essay example's 42 decisions the two selected the same reading in 41, with option scores up to 0.2 apart. The engine is still not SemIf: a decision stored by one never answers a request for the other.
+Both engines therefore put the same question to the same model; only the readout path differs (llama.cpp on a GPU, top-token probabilities, against SemIf's CPU logits over the answer slots). On the essay example's 42 decisions the two selected the same reading in 41 with the 4B model, with option scores up to 0.2 apart. The engine is still not SemIf: a decision stored by one never answers a request for the other.

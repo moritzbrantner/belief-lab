@@ -57,12 +57,12 @@ Decisions are saved after every engine call. A rerun decides only requests witho
 
 | `--engine` | what runs | speed |
 | --- | --- | --- |
-| `semif` (default) | the pinned SemIf adapter (`semif-provider`), one process per batch in SemIf's prefix-reusing `serial` mode, on the CPU | about 5 s per decision on a loaded 8-core CPU |
-| `llama-server` | option-letter readout from a local `llama-server` serving the **same pinned GGUF** (digest verified before the server starts), on the GPU when the installed llama.cpp build has one | about 4 decisions per second on an RTX 3060 Ti |
+| `semif` | the pinned SemIf adapter (`semif-provider`), one process per batch in SemIf's prefix-reusing `serial` mode, on the CPU | about 5 s per decision on a loaded 8-core CPU |
+| `llama-server` (default) | option-letter readout from a local `llama-server` serving the **same pinned GGUF** (digest verified before the server starts), on the GPU when the installed llama.cpp build has one | on an RTX 3060 Ti about 4 decisions per second with the 4B model and 2 with the 9B model, which that card holds only in part |
 
-Both read the first answer position without sampling text; both use the tiers of `cargo run -- setup` (`--tier`, default `high-memory`). The second engine writes SemIf's own prompt, so both put the same question to the same model, but they are different providers with different readouts and receipts and their scores differ slightly: on the essay example's 42 decisions (see "Run it") they selected the same reading in 41 and produced the same proposals. A decision by one never answers a request for the other. `llama-server` must be on `PATH` for the second engine; Belief Lab starts it on a free loopback port and stops it when the run ends.
+Both read the first answer position without sampling text; both use the tiers of `cargo run -- setup` (`--tier`, default `workstation`, Qwen3.5-9B; `high-memory` is the 4B model of SemIf's own ladder). The second engine writes SemIf's own prompt, so both put the same question to the same model, but they are different providers with different readouts and receipts and their scores differ slightly: on the essay example's 42 decisions (see "Run it") they selected the same reading in 41 with the 4B model and produced the same proposals. A decision by one never answers a request for the other. `llama-server` must be on `PATH` for the second engine; Belief Lab starts it on a free loopback port and stops it when the run ends.
 
-Owner decision `#36.Q3` names SemIf. The `llama-server` engine was added because a recording of this size needs about 1 400 decisions, which take hours with SemIf on a CPU; whether it may propose stance for accepted work is the owner's call.
+Owner decision of 2026-12-23: the `llama-server` engine proposes stance by default. `#36.Q3` had named SemIf; a recording of this size needs about 2 600 decisions, which take hours with SemIf on a CPU, and the readout engine puts SemIf's question to the same pinned model. SemIf stays available with `--engine semif`.
 
 ### Proposals
 
@@ -74,7 +74,7 @@ A reading is proposed only when all three hold; otherwise it is listed under `ab
 | the weaker of the two option scores reaches `--min-option-score` (default 0.9) | `weak_reading` |
 | for a stance: the producer read the claim as `asserted` or `negated` | `claim_not_asserted` |
 
-The third condition is the owner's stance map (belief-lab#63, 2026-11-04): a claim that is questioned, only supposed or hedged states no position, and a hedge never becomes a suspension. Two independent readers, the claim producer and the stance engine, must both take the statement for an assertion.
+The third condition is the owner's stance map (belief-lab#63, 2026-11-04): a claim that is questioned, only supposed or hedged states no position, and a hedge never becomes a suspension. Two independent readers, the claim producer and the stance engine, must both take the statement for an assertion. The first two conditions and the default floor were approved by the owner on 2026-12-23.
 
 | reading | holder | proposal |
 | --- | --- | --- |
@@ -84,7 +84,7 @@ The third condition is the owner's stance map (belief-lab#63, 2026-11-04): a cla
 | `mentions` | another person | nothing: what a statement leaves open about someone is no observation of them |
 | `unrelated` | anyone | nothing |
 
-`inferred_belief` is not proposed: a belief that a rhetorical question or an argument only implies has no approved rule yet.
+`inferred_belief` is not proposed (owner, 2026-12-23): a belief that a rhetorical question or an argument only implies has no approved rule yet.
 
 The export is an evidence batch plus a `belief_person_attributions` v3 investigation that `belief_cli::attribution::compare` accepts (`belief-lab-report.json` is its output). A reported person's evidence is bound to that person and lists the reporter's statement as its parent.
 
@@ -96,7 +96,7 @@ cargo run --release -- propose \
   --candidates examples/proposals/essay/candidates.json \
   --seed examples/proposals/essay/seed.json \
   --provenance examples/proposals/essay/provenance.json \
-  --out target/proposals/essay --profile semantic_research [--engine llama-server]
+  --out target/proposals/essay --profile semantic_research [--engine semif]
 ```
 
 - `--candidates` is a bare array of proposition-api candidates or a producer result with a `candidates` array. The example's candidates are hand-written in that contract so it needs no extraction model.

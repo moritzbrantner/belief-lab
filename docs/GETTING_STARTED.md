@@ -84,6 +84,7 @@ The CLI accepts one optional tier:
 | `phone` | Qwen3 0.6B Q8_0 | 639 MB |
 | `desktop` | MiniCPM5 2B Q4_K_M | 1.56 GB |
 | `high-memory` | Qwen3.5 4B Q4_K_M | 3.01 GB |
+| `workstation` | Qwen3.5 9B Q4_K_M | 6.17 GB |
 
 Examples:
 
@@ -138,7 +139,7 @@ cargo run --release -- propose \
   --out target/proposals/essay --profile semantic_research
 ```
 
-This reads a source document, its claim candidates and the investigation's people and propositions, asks a pinned local model what each verified statement shows about each person's position, and writes unreviewed proposals as an evidence batch and an investigation for the people workbench. Decisions are stored after every batch, so a rerun resumes and `--stored-only` replays without a model. Add `--engine llama-server` to read the same pinned model through a local `llama-server` (on the GPU when its build has one). See [Attribution proposals](PROPOSALS.md).
+This reads a source document, its claim candidates and the investigation's people and propositions, asks a pinned local model what each verified statement shows about each person's position, and writes unreviewed proposals as an evidence batch and an investigation for the people workbench. Decisions are stored after every batch, so a rerun resumes and `--stored-only` replays without a model. By default the model is read through a local `llama-server` (it must be on `PATH`; on the GPU when its build has one); `--engine semif` uses the pinned SemIf adapter on the CPU instead. See [Attribution proposals](PROPOSALS.md).
 
 ## Commands
 

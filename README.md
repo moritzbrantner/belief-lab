@@ -21,7 +21,7 @@ cargo run --release -- propose \
   --out target/proposals/essay --profile semantic_research
 ```
 
-On the 17-minute Russell–Copleston debate this recovers 6 of the 13 owner-approved attributions outright and 2 more in part, with 2 false attributions and the approved no-attribution rule kept; the earlier claim-similarity matcher recovered 2, with 2 false ones and that rule broken ([results](#stage-4-results)). Proposals are unreviewed suggestions, never accepted attributions and never a judgment that a proposition is true. See [Attribution proposals](docs/PROPOSALS.md).
+On the 17-minute Russell–Copleston debate this recovers 6 of the 13 owner-approved attributions outright and 3 more in part, with 1 false attribution and the approved no-attribution rule kept; the earlier claim-similarity matcher recovered 2, with 2 false ones and that rule broken ([results](#stage-4-results)). Proposals are unreviewed suggestions, never accepted attributions and never a judgment that a proposition is true. See [Attribution proposals](docs/PROPOSALS.md).
 
 ## Try the workbench
 
@@ -61,11 +61,11 @@ Golden outputs for every case in `fixtures/explain/` are checked by `cargo test 
 **One command** on your workstation (Python 3 standard library; no Python environment to install):
 
 ```bash
-python3 scripts/russell_copleston_stage4.py                                  # stance decisions with SemIf on the CPU
-python3 scripts/russell_copleston_stage4.py --gpu --stance-engine llama-server   # everything on the GPU
+python3 scripts/russell_copleston_stage4.py --gpu                    # Whisper and the stance decisions on the GPU
+python3 scripts/russell_copleston_stage4.py --stance-engine semif   # stance decisions with SemIf on the CPU
 ```
 
-The stance stage makes about 2 600 decisions for this recording. With SemIf on a CPU that takes hours; with `--stance-engine llama-server` (the same pinned Qwen3.5-4B GGUF read through a local `llama-server`) it took 9 minutes on an RTX 3060 Ti. Decisions are stored after every batch, so an interrupted run resumes.
+The stance stage makes about 2 600 decisions for this recording, read by default from the pinned Qwen3.5-9B GGUF through a local `llama-server`: 23 minutes on an RTX 3060 Ti, which holds only part of that model (9 minutes with `--stance-tier high-memory`, the 4B model, which fits). With `--stance-engine semif` on a CPU the same decisions take hours. Decisions are stored after every batch, so an interrupted run resumes.
 
 To run Whisper medium on an NVIDIA GPU (recommended for the first 17-minute audio pass),
 use a working CUDA toolkit and NVIDIA driver, then run:
@@ -140,7 +140,7 @@ G=fixtures/golden/russell-copleston-1948/expected-beliefs.json; R=target/golden/
 cargo run -p golden-scoring --bin stance-golden -- prepare $G $R   # seed + provenance from the golden file
 cargo run --release -- propose --document $R/stage4-document.json --candidates $R/stage4-candidates.json \
   --seed $R/stance-seed.json --provenance $R/stance-provenance.json --out $R \
-  --profile semantic_research [--engine llama-server]
+  --profile semantic_research [--engine semif]
 # Replays the stored decisions offline (no model), scores them, and writes the report, summary
 # and diagnostics. Exit 3: scored, but the acceptance failed.
 cargo run -p golden-scoring --bin stance-golden -- score $G $R
@@ -164,38 +164,41 @@ Stage 4 follows the owner decisions for #63 and #36 (`Q2`: Belief Lab joins cand
 
 #### Stage 4 results
 
-Run of 2026-12-23: Whisper medium + wav2vec2 alignment + pyannote community-1 (turn agreement 0.978, golden excerpts found 0.977); proposition-api main `d3613a0`, draft-v3 on Qwen3-8B Q4_K_M (150 candidates, all verified); stance decisions by `llama-server:high-memory` (Qwen3.5-4B Q4_K_M with SemIf's prompt, rubric `stance-v1`, 2 592 decisions in two views), profile `semantic_research`.
+Run of 2026-12-23: Whisper medium + wav2vec2 alignment + pyannote community-1 (turn agreement 0.978, golden excerpts found 0.977); proposition-api main `d3613a0`, draft-v3 on Qwen3-8B Q4_K_M (150 candidates, all verified); stance decisions by the `llama-server` engine with SemIf's prompt (rubric `stance-v1`, 2 592 decisions in two views per model), profile `semantic_research`, floor 0.9.
 
 | run | hit | partial | miss | false attributions | `expectedNoAttribution` held |
 |---|---|---|---|---|---|
 | claim-similarity matcher, per-segment speaker join (the state before, reproduced the same day) | 2 | 0 | 11 | 2 | no |
 | claim-similarity matcher, word-level speaker join | 1 | 0 | 12 | 2 | no |
-| **stance decisions, word-level speaker join, floor 0.9** | **6** | **2** | **5** | **2** | **yes** |
+| stance decisions, Qwen3.5-4B (`high-memory`) | 6 | 2 | 5 | 2 | yes |
+| **stance decisions, Qwen3.5-9B (`workstation`, the default)** | **6** | **3** | **4** | **1** | **yes** |
 
-Option-score floor sweep of the same stored decisions (`calibration.minOptionScoreSweep`):
+Option-score floor sweep of the stored decisions (`calibration.minOptionScoreSweep`), as hit / partial / miss / false attributions:
 
-| floor | hit | partial | miss | false attributions | proposals | `expectedNoAttribution` held |
-|---|---|---|---|---|---|---|
-| 0.50 | 9 | 2 | 2 | 6 | 139 | no |
-| 0.60 | 8 | 2 | 3 | 5 | 103 | no |
-| 0.70 | 7 | 3 | 3 | 2 | 66 | yes |
-| 0.80 | 6 | 4 | 3 | 2 | 46 | yes |
-| **0.90** | **6** | **2** | **5** | **2** | **29** | **yes** |
-| 0.95 | 4 | 0 | 9 | 2 | 15 | yes |
-| 0.99 | 2 | 0 | 11 | 1 | 4 | yes |
+| floor | Qwen3.5-4B | Qwen3.5-9B | 9B proposals |
+|---|---|---|---|
+| 0.50 | 9 / 2 / 2 / 6 (rule violated) | 8 / 4 / 1 / 1 | 182 |
+| 0.70 | 7 / 3 / 3 / 2 | 8 / 4 / 1 / 1 | 112 |
+| 0.80 | 6 / 4 / 3 / 2 | 7 / 3 / 3 / 1 | 81 |
+| **0.90** | 6 / 2 / 5 / 2 | **6 / 3 / 4 / 1** | **54** |
+| 0.95 | 4 / 0 / 9 / 2 | 5 / 3 / 5 / 1 | 37 |
+| 0.98 | 3 / 0 / 10 / 1 | 5 / 0 / 8 / 0 | 15 |
+| 0.99 | 2 / 0 / 11 / 1 | 4 / 0 / 9 / 0 | 9 |
 
-The floor is the default of `belief propose` (0.9), not the best row of this table. The stage still fails its acceptance, which requires no false attribution.
+The larger model is the default because it makes fewer false attributions at every floor, keeps the no-attribution rule at every floor, and finds about as many expected attributions; it was chosen on this recording, which is one data point. The floor (0.9) is the default of `belief propose`, approved by the owner on 2026-12-23 together with the agreement of the two views; it is not the best row of this table. The stage still fails its acceptance, which requires no false attribution.
 
-What is wrong, recorded rather than worked around:
+What is wrong with the default run, recorded rather than worked around:
 
-- **Both false attributions** come from one passage that Whisper garbled. Russell says "Certainly the question 'does the cause of the world exist?' is a question that has meaning. But if you say 'Yes, God is the cause of the world' …"; the transcript drops "but if you say" and reads "Yes, God is the cause of the world." as his own sentence. The model reads it as written (`endorses` world-has-explanation, 0.97) and reads "is a question that has meaning" as endorsing that the question is legitimate (0.99), against the approved `endorses_negation` from the end of the debate. "Then God exists" in the same passage is kept out only because the two views disagree.
-- **#1, #2, #3** (the narrator's reports): read correctly in both views, but the weaker score is below the floor (Russell `suspends_judgment` 0.79 / 0.92, Copleston `endorses` 0.65 / 0.94). They are hits at a floor of 0.6.
-- **#7** (Copleston, "has for me a definite meaning"): the denial has to be inferred; in context the model reads it (0.51), alone it does not.
-- **#14** (Copleston on Sartre): read as a mention in both views at 0.58, below the floor.
+- **The false attribution** (181 s): from Copleston's "the totality of objects must have a reason external to itself" the model reads that he denies "The world is gratuitous" (0.98). The approved file gives him no stance on that proposition, only his criticism of Sartre.
+- **#1** (the narrator on Russell): read as `suspends_judgment` in both views (0.79 / 0.75), below the floor; the partial comes from the narrator's next sentence. **#3** (the narrator on Copleston and provability): the views disagree.
+- **#7** (Copleston, "has for me a definite meaning"): the denial has to be inferred; in context the model reads it weakly (0.40), alone not at all.
+- **#10** (Copleston, "intrinsically unintelligible apart from the existence of God"): read as `endorses` in both views, but at 0.42 / 0.66.
+- **#14** (Copleston on Sartre): read as a mention in both views (0.88 / 0.92), just below the floor.
 - **#12** (Russell, "yes, that's my position"): diarization gives these two seconds to Copleston, and proposition-api rejects the candidates of that turn. The hit is partial because Russell's denial is found in his preceding sentence instead.
-- **#13** (Copleston's rhetorical question): proposition-api drops the candidate because the model lower-cased its first letter (`quote_not_in_source`), and no rule proposes an `inferred_belief`.
+- **#13** (Copleston's rhetorical question): proposition-api drops the candidate because the model lower-cased its first letter (`quote_not_in_source`), and no rule proposes an `inferred_belief` (owner, 2026-12-23).
+- **Transcription:** Whisper drops "but if you say" before "Yes, God is the cause of the world … Then God exists", so the transcript reads as Russell asserting it. The 9B model does not take these for his position; the 4B model does (its two false attributions).
 
-The numbers are from one recording, and the abstention rules were developed on it; the essay example is the only other source the path has run on. The SemIf engine (the owner's choice in `#36.Q3`) was run end-to-end on the essay and on debate subsets only, because the full run takes hours on a CPU. On the essay's 42 decisions the two engines selected the same reading in 41 and proposed the same attributions. Which engine may propose stance for accepted work is an owner decision.
+The numbers are from one recording, and the abstention rules were developed on it; the essay example is the only other source the path has run on. Owner decision of 2026-12-23: the `llama-server` engine proposes stance by default (`#36.Q3` had named SemIf). SemIf itself was run end-to-end on the essay and on debate subsets only, because the full run takes hours on a CPU; on the essay's 42 decisions the two engines selected the same reading in 41 with the 4B model and proposed the same attributions.
 
 #### Claim-similarity baseline
 
@@ -211,7 +214,7 @@ cargo run -- semantic-demo
 
 `setup` is retry-safe and idempotent. By default it installs the pinned SemIf revision under `.local/semif` with the CPU `llama.cpp` backend and downloads the phone-tier GGUF (~639 MB) under `.local/models`. A successful installation records the exact SemIf revision and backend beside the checkout. Re-running the command with a matching healthy environment reuses that receipt and skips `pip install`, so already-prepared provider resources can be reused offline. An incomplete environment, stale/corrupt receipt, or backend change is repaired instead. A dirty SemIf checkout is refused rather than silently attributed to the pinned revision.
 
-Optional model tiers are `phone`, `desktop`, and `high-memory`:
+Optional model tiers are `phone`, `desktop`, `high-memory` and `workstation`:
 
 ```bash
 cargo run -- setup desktop
