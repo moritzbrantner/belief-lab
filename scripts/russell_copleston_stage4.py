@@ -28,9 +28,9 @@ from urllib.request import urlopen
 ROOT = Path(__file__).resolve().parents[1]
 CASE = "russell-copleston-1948"
 GOLDEN = Path("fixtures/golden") / CASE / "expected-beliefs.json"
-OUTPUT = Path("target/golden") / CASE
+OUTPUT = Path(".local/golden") / CASE
 BASELINE = "claim-similarity"
-API_COMMIT = "d3613a0d0f281ce82c0087ecce743080a6bc5312"
+API_COMMIT = "613ba4f87d0b1a430e5b78c00130ab78fe40917d"
 API_URL = "https://github.com/moritzbrantner/proposition-api.git"
 LLAMA_MODEL_SHA256 = "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
 
@@ -148,7 +148,7 @@ def command(args: list[str], *, cwd: Path, env: dict[str, str] | None = None) ->
 
 def ensure_api_checkout(root: Path, requested: Path | None) -> Path:
     required_tool("git")
-    # Source checkouts stay out of target/ so build-output cleanup can reclaim it.
+    # Source checkouts and run outputs stay out of target/ so build-output cleanup can reclaim it.
     checkout = requested.resolve() if requested else root / ".local/producers/proposition-api"
     managed = requested is None
     if not (checkout / ".git").exists():

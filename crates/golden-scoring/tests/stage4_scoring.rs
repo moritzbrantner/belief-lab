@@ -344,6 +344,41 @@ fn a_sentence_that_crosses_transcript_segments_keeps_one_speaker() {
 }
 
 #[test]
+fn a_title_or_initials_do_not_end_the_sentence_a_speaker_is_voted_for() {
+    // The diarization changes speaker inside the name. "Dr." and "F.C." do not close a sentence,
+    // so the name is not cut in two and the whole sentence goes to its longer speaker.
+    for name in ["Dr.", "F.C."] {
+        let transcript = [aligned(
+            0.0,
+            &format!("Thank you {name} Copleston. Well, we go on."),
+        )];
+        let (turns, mapping) = two_speakers(2.9);
+        let document = build_document("case", "en", &transcript, &turns, &mapping);
+        assert_eq!(
+            turn_texts(&document),
+            vec![
+                (
+                    Some("copleston"),
+                    format!("Thank you {name} Copleston.").as_str()
+                ),
+                (Some("russell"), "Well, we go on."),
+            ]
+        );
+    }
+    // A sentence-final "I." is the pronoun, not an initial: the sentence ends there.
+    let transcript = [aligned(0.0, "So do I. Well, we go on.")];
+    let (turns, mapping) = two_speakers(2.5);
+    let document = build_document("case", "en", &transcript, &turns, &mapping);
+    assert_eq!(
+        turn_texts(&document),
+        vec![
+            (Some("copleston"), "So do I."),
+            (Some("russell"), "Well, we go on."),
+        ]
+    );
+}
+
+#[test]
 fn words_that_do_not_spell_their_segment_fall_back_to_the_whole_segment() {
     let mut normalized = aligned(0.0, "Yes, that's my position. It is difficult.");
     normalized.words[0].text = "yes".into();

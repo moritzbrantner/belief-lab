@@ -56,7 +56,7 @@ Golden outputs for every case in `fixtures/explain/` are checked by `cargo test 
 
 ### Original-source golden test (Russell–Copleston, #63)
 
-`fixtures/golden/russell-copleston-1948/` holds the owner-approved expectations and the committed original audio stream. `audio/source.json` records where the audio came from and its digest. `cargo test --workspace` checks those bytes and the scoring code offline. The real-model run is opt-in. It runs real producer code from audio-analysis: Whisper medium (native Candle) with CTC forced alignment for word times, and pyannote community-1 (native ONNX). It scores golden-excerpt recall in the transcript and speaker-turn agreement (overall and per speaker), drafts claim candidates with proposition-api, proposes attributions with `belief propose`, scores them against the approved expectations, and writes a per-stage report to `target/golden/russell-copleston-1948/report.json`:
+`fixtures/golden/russell-copleston-1948/` holds the owner-approved expectations and the committed original audio stream. `audio/source.json` records where the audio came from and its digest. `cargo test --workspace` checks those bytes and the scoring code offline. The real-model run is opt-in. It runs real producer code from audio-analysis: Whisper medium (native Candle) with CTC forced alignment for word times, and pyannote community-1 (native ONNX). It scores golden-excerpt recall in the transcript and speaker-turn agreement (overall and per speaker), drafts claim candidates with proposition-api, proposes attributions with `belief propose`, scores them against the approved expectations, and writes a per-stage report to `.local/golden/russell-copleston-1948/report.json`:
 
 **One command** on your workstation (Python 3 standard library; no Python environment to install):
 
@@ -104,6 +104,8 @@ To **require offline-only behavior** (no downloads or model execution), run:
 python3 scripts/russell_copleston_stage4.py --replay-only
 ```
 
+`--replay-only` scores the proposals in the run directory, which are those of the engine that ran last. `stance-decisions.json` keeps the decisions of every engine that has run. To score another engine's decisions offline, rebuild its proposals with the stage 4b `propose` command below plus `--tier <tier> --stored-only`, then run `stance-golden score`.
+
 A completely fresh checkout contains the original audio but **not** the model weights or
 intermediate inference results. The first full run needs Rust/Cargo, Bun, `llama-server` and
 the pinned local model bundles from their owning producers. In particular,
@@ -133,10 +135,10 @@ ORT_DYLIB_PATH=/path/to/libonnxruntime.so GOLDEN_PYANNOTE_BUNDLE=/path/to/approv
 # against its pinned Qwen3-8B llama-server; writes stage4-candidates.json.
 (cd ../proposition-api && scripts/llama-server.sh) &
 eval "$(../proposition-api/scripts/llama-server.sh --env)"
-bun crates/golden-media/stage4/extract.ts ../proposition-api target/golden/russell-copleston-1948
+bun crates/golden-media/stage4/extract.ts ../proposition-api .local/golden/russell-copleston-1948
 
 # Stage 4b: stance decisions and proposals with the product command, then the score.
-G=fixtures/golden/russell-copleston-1948/expected-beliefs.json; R=target/golden/russell-copleston-1948
+G=fixtures/golden/russell-copleston-1948/expected-beliefs.json; R=.local/golden/russell-copleston-1948
 cargo run -p golden-scoring --bin stance-golden -- prepare $G $R   # seed + provenance from the golden file
 cargo run --release -- propose --document $R/stage4-document.json --candidates $R/stage4-candidates.json \
   --seed $R/stance-seed.json --provenance $R/stance-provenance.json --out $R \
@@ -152,7 +154,7 @@ cargo test --release --manifest-path $M --test russell_copleston_stage4 -- --ign
 cargo run -p golden-scoring --bin stage4-diagnostics -- $G $R/claim-similarity
 ```
 
-`crates/golden-media` sits outside the workspace, so ordinary builds never compile the model stacks. Whisper medium and the alignment model download on first use. `GOLDEN_THREADS` caps CPU threads (default 4); `--gpu` accelerates Whisper only, `--stance-engine llama-server` the stance decisions. The approved pyannote snapshot is the one audio-analysis's `loadCommunityDiarizationResources` materializes; its two gated PLDA inputs can come from a local Hugging Face cache of the pinned revision (the loader checks every digest).
+`crates/golden-media` sits outside the workspace, so ordinary builds never compile the model stacks. CI only resolves it against its lock file (`cargo metadata --locked`), so a dependency update that leaves its producer pins unresolvable fails the pull request; CI neither compiles nor runs it. Run outputs live in `.local/golden/`, not in `target/`, so a build-output cleanup does not delete transcripts, candidates and stored decisions. Whisper medium and the alignment model download on first use. `GOLDEN_THREADS` caps CPU threads (default 4); `--gpu` accelerates Whisper only, `--stance-engine llama-server` the stance decisions. The approved pyannote snapshot is the one audio-analysis's `loadCommunityDiarizationResources` materializes; its two gated PLDA inputs can come from a local Hugging Face cache of the pinned revision (the loader checks every digest).
 
 Stage 4 follows the owner decisions for #63 and #36 (`Q2`: Belief Lab joins candidates to speakers; `Q3`: a policy-gated semantic decision proposes the stance):
 
@@ -164,39 +166,42 @@ Stage 4 follows the owner decisions for #63 and #36 (`Q2`: Belief Lab joins cand
 
 #### Stage 4 results
 
-Run of 2026-12-23: Whisper medium + wav2vec2 alignment + pyannote community-1 (turn agreement 0.978, golden excerpts found 0.977); proposition-api main `d3613a0`, draft-v3 on Qwen3-8B Q4_K_M (150 candidates, all verified); stance decisions by the `llama-server` engine with SemIf's prompt (rubric `stance-v1`, 2 592 decisions in two views per model), profile `semantic_research`, floor 0.9.
+Run of 2026-12-23: Whisper medium + wav2vec2 alignment + pyannote community-1 (turn agreement 0.978, golden excerpts found 0.977); proposition-api main `613ba4f`, draft-v4 on Qwen3-8B Q4_K_M (153 candidates, all verified; 2 quotes the draft had re-cased were located, 2 candidates rejected for a reporting cue outside the quote's sentence); stance decisions by the `llama-server` engine with SemIf's prompt (rubric `stance-v1`, 2 656 decisions in two views per model), profile `semantic_research`, floor 0.9.
 
 | run | hit | partial | miss | false attributions | `expectedNoAttribution` held |
 |---|---|---|---|---|---|
-| claim-similarity matcher, per-segment speaker join (the state before, reproduced the same day) | 2 | 0 | 11 | 2 | no |
-| claim-similarity matcher, word-level speaker join | 1 | 0 | 12 | 2 | no |
-| stance decisions, Qwen3.5-4B (`high-memory`) | 6 | 2 | 5 | 2 | yes |
+| claim-similarity matcher, per-segment speaker join (the state before, reproduced the same day on draft-v3 candidates) | 2 | 0 | 11 | 2 | no |
+| claim-similarity matcher, word-level speaker join (draft-v3 candidates) | 1 | 0 | 12 | 2 | no |
+| stance decisions, Qwen3.5-4B (`high-memory`) | 6 | 2 | 5 | 3 | yes |
 | **stance decisions, Qwen3.5-9B (`workstation`, the default)** | **6** | **3** | **4** | **1** | **yes** |
 
 Option-score floor sweep of the stored decisions (`calibration.minOptionScoreSweep`), as hit / partial / miss / false attributions:
 
 | floor | Qwen3.5-4B | Qwen3.5-9B | 9B proposals |
 |---|---|---|---|
-| 0.50 | 9 / 2 / 2 / 6 (rule violated) | 8 / 4 / 1 / 1 | 182 |
-| 0.70 | 7 / 3 / 3 / 2 | 8 / 4 / 1 / 1 | 112 |
-| 0.80 | 6 / 4 / 3 / 2 | 7 / 3 / 3 / 1 | 81 |
-| **0.90** | 6 / 2 / 5 / 2 | **6 / 3 / 4 / 1** | **54** |
-| 0.95 | 4 / 0 / 9 / 2 | 5 / 3 / 5 / 1 | 37 |
+| 0.50 | 9 / 2 / 2 / 7 (rule violated) | 8 / 4 / 1 / 2 | 203 |
+| 0.70 | 7 / 3 / 3 / 3 | 8 / 4 / 1 / 2 | 123 |
+| 0.80 | 6 / 4 / 3 / 3 | 7 / 4 / 2 / 2 | 96 |
+| **0.90** | 6 / 2 / 5 / 3 | **6 / 3 / 4 / 1** | **62** |
+| 0.95 | 5 / 0 / 8 / 2 | 5 / 3 / 5 / 1 | 39 |
 | 0.98 | 3 / 0 / 10 / 1 | 5 / 0 / 8 / 0 | 15 |
-| 0.99 | 2 / 0 / 11 / 1 | 4 / 0 / 9 / 0 | 9 |
+| 0.99 | 2 / 0 / 11 / 1 | 4 / 0 / 9 / 0 | 10 |
 
 The larger model is the default because it makes fewer false attributions at every floor, keeps the no-attribution rule at every floor, and finds about as many expected attributions; it was chosen on this recording, which is one data point. The floor (0.9) is the default of `belief propose`, approved by the owner on 2026-12-23 together with the agreement of the two views; it is not the best row of this table. The stage still fails its acceptance, which requires no false attribution.
+
+An earlier run of the same day used proposition-api `d3613a0` (draft-v3, 150 candidates). Its outputs were lost when a cleanup removed `target/`, so it cannot be replayed. It scored the same at the default floor with the 9B model (6 / 3 / 4 / 1) and one false attribution fewer with the 4B model (6 / 2 / 5 / 2) and with the 9B model at floors up to 0.85. The additional false attribution comes from one sentence, described below.
 
 What is wrong with the default run, recorded rather than worked around:
 
 - **The false attribution** (181 s): from Copleston's "the totality of objects must have a reason external to itself" the model reads that he denies "The world is gratuitous" (0.98). The approved file gives him no stance on that proposition, only his criticism of Sartre.
+- **A second false attribution below the floor** (1019 s): Copleston's "Your general point then, Lord Russell, is that it's illegitimate even to ask the question of the cause of the world" is read as Copleston's own denial (0.88 / 0.89). It is an abstention at 0.9 and a proposal at floors up to 0.85; the 4B model proposes it at the default floor (its third false attribution). proposition-api draft-v4 passes the sentence as Copleston's assertion without a reporting layer; draft-v3 had rejected it because the draft named Copleston as the reported holder.
 - **#1** (the narrator on Russell): read as `suspends_judgment` in both views (0.79 / 0.75), below the floor; the partial comes from the narrator's next sentence. **#3** (the narrator on Copleston and provability): the views disagree.
 - **#7** (Copleston, "has for me a definite meaning"): the denial has to be inferred; in context the model reads it weakly (0.40), alone not at all.
 - **#10** (Copleston, "intrinsically unintelligible apart from the existence of God"): read as `endorses` in both views, but at 0.42 / 0.66.
 - **#14** (Copleston on Sartre): read as a mention in both views (0.88 / 0.92), just below the floor.
-- **#12** (Russell, "yes, that's my position"): diarization gives these two seconds to Copleston, and proposition-api rejects the candidates of that turn. The hit is partial because Russell's denial is found in his preceding sentence instead.
-- **#13** (Copleston's rhetorical question): proposition-api drops the candidate because the model lower-cased its first letter (`quote_not_in_source`), and no rule proposes an `inferred_belief` (owner, 2026-12-23).
-- **Transcription:** Whisper drops "but if you say" before "Yes, God is the cause of the world … Then God exists", so the transcript reads as Russell asserting it. The 9B model does not take these for his position; the 4B model does (its two false attributions).
+- **#12** (Russell, "yes, that's my position"): diarization gives these two seconds to Copleston, and proposition-api rejects the candidate because the draft gives it a reporting cue from another sentence. Had it passed, it would count as Copleston's words. The hit is partial because Russell's denial is found in his preceding sentence instead.
+- **#13** (Copleston's rhetorical question): proposition-api now drafts it as `questioned`; the model reads it as a mention (0.92 / 0.85), and no rule proposes an `inferred_belief` (owner, 2026-12-23).
+- **Transcription:** Whisper drops "but if you say" before "Yes, God is the cause of the world … Then God exists", so the transcript reads as Russell asserting it. The 9B model does not take these for his position; the 4B model takes "Yes, God is the cause of the world" for it (532 s, one of its three false attributions). Its remaining one is Russell's "Certainly the question, does the cause of the world exist, is a question that has meaning" (524 s), read as endorsing that the question of the world's cause is legitimate.
 
 The numbers are from one recording, and the abstention rules were developed on it; the essay example is the only other source the path has run on. Owner decision of 2026-12-23: the `llama-server` engine proposes stance by default (`#36.Q3` had named SemIf). SemIf itself was run end-to-end on the essay and on debate subsets only, because the full run takes hours on a CPU; on the essay's 42 decisions the two engines selected the same reading in 41 with the 4B model and proposed the same attributions.
 

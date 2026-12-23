@@ -4,7 +4,7 @@
 //! stage (`belief propose` + `stance-golden score`); this baseline stays runnable so the two
 //! can be compared on the same document and candidates.
 //!
-//! Inputs, under `target/golden/russell-copleston-1948/`:
+//! Inputs, under `.local/golden/russell-copleston-1948/`:
 //! - `stage4-document.json` from the stage 1–3 test (transcript text, speaker turns, timing);
 //! - `stage4-candidates.json` from `stage4/extract.ts` (proposition-api `llama-cpp` draft, PR #12).
 //!
@@ -75,7 +75,7 @@ fn cosine(left: &[f32], right: &[f32]) -> f64 {
 fn stage4_attributions_match_the_golden_file() {
     // Reads the run's document and candidates; writes everything under `claim-similarity/`, so
     // this baseline never overwrites the stance stage's report and investigation.
-    let run = root().join("target/golden/russell-copleston-1948");
+    let run = root().join(".local/golden/russell-copleston-1948");
     let out = run.join(BASELINE_DIRECTORY);
     std::fs::create_dir_all(&out).unwrap();
     let read = |name: &str| -> Vec<u8> {

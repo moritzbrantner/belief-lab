@@ -5,7 +5,7 @@
 //! word times from its CTC forced alignment (wav2vec2-base-960h).
 //! Stage 3 (who spoke when): pyannote community-1 through audio-analysis's native runtime.
 //! Both are scored against the owner-approved golden file; a per-stage report is written to
-//! `target/golden/russell-copleston-1948/report.json`.
+//! `.local/golden/russell-copleston-1948/report.json`.
 //!
 //! It also persists the transcript with its aligned words, the diarized turns and the stage-4
 //! document (`transcript.json`, `speaker-turns.json`, `stage4-document.json`), so stage 4
@@ -173,7 +173,7 @@ fn stage1_3_transcript_and_speaker_turns_match_the_golden_file() {
     );
     let turn_score = score_turns(&golden, &turns);
 
-    let out = root().join("target/golden/russell-copleston-1948");
+    let out = root().join(".local/golden/russell-copleston-1948");
     std::fs::create_dir_all(&out).unwrap();
     let write = |name: &str, value: &Value| {
         std::fs::write(out.join(name), serde_json::to_string_pretty(value).unwrap()).unwrap();
