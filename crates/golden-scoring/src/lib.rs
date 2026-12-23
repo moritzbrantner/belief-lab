@@ -360,6 +360,103 @@ pub fn score_transcript(
     }
 }
 
+/// One stretch of diarized speech without a transcript word.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UntranscribedSpeech {
+    /// The producer's diarization label.
+    pub speaker: String,
+    pub start_seconds: f64,
+    pub end_seconds: f64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeechCoverage {
+    pub min_gap_seconds: f64,
+    /// Total length of the diarized turns.
+    pub speech_seconds: f64,
+    /// Stretches of at least `min_gap_seconds` inside a diarized turn without a transcript word.
+    pub untranscribed: Vec<UntranscribedSpeech>,
+    pub untranscribed_seconds: f64,
+    /// `untranscribed_seconds` as a share of `speech_seconds`.
+    pub untranscribed_share: f64,
+}
+
+/// Compares two producer outputs that need no golden file: where the diarization hears someone
+/// speak, the transcript should have words. A stretch of a diarized turn without any is speech
+/// the transcription dropped (or sound the diarization took for speech). Word times come from
+/// the aligned words; a segment without them counts as spoken from its start to its end.
+/// Shorter stretches than `min_gap_seconds` are pauses between words and are not reported.
+pub fn score_speech_coverage(
+    transcript: &[TimedText],
+    turns: &[PredictedTurn],
+    min_gap_seconds: f64,
+) -> SpeechCoverage {
+    let mut spoken: Vec<(f64, f64)> = transcript
+        .iter()
+        .flat_map(|segment| {
+            if segment.words.is_empty() {
+                vec![(segment.start_seconds, segment.end_seconds)]
+            } else {
+                segment
+                    .words
+                    .iter()
+                    .map(|word| (word.start_seconds, word.end_seconds))
+                    .collect()
+            }
+        })
+        .collect();
+    spoken.sort_by(|a, b| a.0.total_cmp(&b.0));
+
+    let mut untranscribed = Vec::new();
+    for turn in turns {
+        let mut gap = |start: f64, end: f64| {
+            if end - start >= min_gap_seconds {
+                untranscribed.push(UntranscribedSpeech {
+                    speaker: turn.speaker.clone(),
+                    start_seconds: start,
+                    end_seconds: end,
+                });
+            }
+        };
+        let mut cursor = turn.start_seconds;
+        for &(start, end) in &spoken {
+            if end <= cursor {
+                continue;
+            }
+            if start >= turn.end_seconds {
+                break;
+            }
+            if start > cursor {
+                gap(cursor, start);
+            }
+            cursor = cursor.max(end);
+        }
+        if cursor < turn.end_seconds {
+            gap(cursor, turn.end_seconds);
+        }
+    }
+    // Not `sum()`: an empty float sum is -0.0, which the report would print as such.
+    let speech_seconds = turns.iter().fold(0.0, |total, turn| {
+        total + turn.end_seconds - turn.start_seconds
+    });
+    let untranscribed_seconds = untranscribed.iter().fold(0.0, |total, gap| {
+        total + gap.end_seconds - gap.start_seconds
+    });
+    SpeechCoverage {
+        min_gap_seconds,
+        speech_seconds,
+        untranscribed_share: if speech_seconds > 0.0 {
+            untranscribed_seconds / speech_seconds
+        } else {
+            0.0
+        },
+        untranscribed_seconds,
+        untranscribed,
+    }
+}
+
 fn quoted_fragments(evidence: &str) -> Vec<String> {
     evidence
         .split('"')
@@ -446,5 +543,54 @@ mod tests {
 
         let far = [TimedText::new(8.0, 9.0, "hello there general")];
         assert_eq!(score_transcript(&golden(), &far, 3.0, 0.8).found_share, 0.0);
+    }
+
+    fn word(text: &str, start_seconds: f64, end_seconds: f64) -> TimedWord {
+        TimedWord {
+            text: text.into(),
+            start_seconds,
+            end_seconds,
+        }
+    }
+
+    #[test]
+    fn diarized_speech_without_transcript_words_is_reported() {
+        // The speaker talks from 0 s to 10 s; the transcript has words up to 6 s and one at 9.5 s.
+        let mut aligned = TimedText::new(0.0, 10.0, "one two three");
+        aligned.words = vec![
+            word("one", 0.2, 3.0),
+            word("two", 3.4, 6.0),
+            word("three", 9.5, 10.0),
+        ];
+        let coverage = score_speech_coverage(&[aligned], &[turn("x", 0.0, 10.0)], 1.0);
+        // The 0.4 s pause between the words is shorter than the minimum gap.
+        assert_eq!(
+            coverage.untranscribed,
+            vec![UntranscribedSpeech {
+                speaker: "x".into(),
+                start_seconds: 6.0,
+                end_seconds: 9.5,
+            }]
+        );
+        assert!((coverage.speech_seconds - 10.0).abs() < 1e-9);
+        assert!((coverage.untranscribed_share - 0.35).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_segment_without_aligned_words_counts_as_spoken_throughout() {
+        let unaligned = [TimedText::new(0.0, 4.0, "no word times")];
+        let coverage =
+            score_speech_coverage(&unaligned, &[turn("x", 0.0, 4.0), turn("y", 4.0, 7.0)], 1.0);
+        // Turn y is diarized speech the transcript has nothing for.
+        assert_eq!(coverage.untranscribed.len(), 1);
+        assert_eq!(coverage.untranscribed[0].speaker, "y");
+        assert!((coverage.untranscribed_seconds - 3.0).abs() < 1e-9);
+
+        let nothing_diarized = score_speech_coverage(&unaligned, &[], 1.0);
+        assert_eq!(nothing_diarized.untranscribed_share, 0.0);
+        // A fully covered turn reports zero, not the -0.0 of an empty float sum.
+        let covered = score_speech_coverage(&unaligned, &[turn("x", 0.0, 4.0)], 1.0);
+        assert!(covered.untranscribed_seconds.is_sign_positive());
+        assert!(covered.untranscribed_share.is_sign_positive());
     }
 }

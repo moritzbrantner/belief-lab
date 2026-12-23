@@ -19,7 +19,8 @@
 use audio_analysis_transcription::{transcribe, TranscriptionPipelineRequest};
 use golden_scoring::stage4::build_document;
 use golden_scoring::{
-    score_transcript, score_turns, GoldenExpectations, PredictedTurn, TimedText, TimedWord,
+    score_speech_coverage, score_transcript, score_turns, GoldenExpectations, PredictedTurn,
+    TimedText, TimedWord,
 };
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -32,6 +33,11 @@ const MIN_SPEECH_COVERAGE: f64 = 0.80;
 const EXCERPT_WINDOW_SECONDS: f64 = 3.0;
 const MIN_EXCERPT_WORD_RECALL: f64 = 0.8;
 const MIN_EXCERPTS_FOUND: f64 = 0.90;
+/// A stretch of a diarized turn this long without a transcript word is reported.
+const UNTRANSCRIBED_GAP_SECONDS: f64 = 1.0;
+/// Share of the diarized speech that may be without transcript words (pauses inside a turn,
+/// sounds the diarization takes for speech). audio-analysis before its #293 lost 5 %.
+const MAX_UNTRANSCRIBED_SPEECH: f64 = 0.02;
 /// The producer's default forced-alignment model, named so the receipt records it.
 const ALIGNMENT_MODEL: &str = "facebook/wav2vec2-base-960h";
 
@@ -172,6 +178,7 @@ fn stage1_3_transcript_and_speaker_turns_match_the_golden_file() {
         MIN_EXCERPT_WORD_RECALL,
     );
     let turn_score = score_turns(&golden, &turns);
+    let speech_coverage = score_speech_coverage(&transcript, &turns, UNTRANSCRIBED_GAP_SECONDS);
 
     let out = root().join(".local/golden/russell-copleston-1948");
     std::fs::create_dir_all(&out).unwrap();
@@ -221,6 +228,7 @@ fn stage1_3_transcript_and_speaker_turns_match_the_golden_file() {
                 "modelId": response.model_id,
                 "segments": transcript.len(),
                 "score": transcript_score,
+                "diarizedSpeechCoverage": speech_coverage,
             },
             "align": {
                 "provider": alignment.provider,
@@ -255,6 +263,12 @@ fn stage1_3_transcript_and_speaker_turns_match_the_golden_file() {
         transcript_score.found_share >= MIN_EXCERPTS_FOUND,
         "golden excerpts found in the transcript: {:.3}",
         transcript_score.found_share
+    );
+    assert!(
+        speech_coverage.untranscribed_share <= MAX_UNTRANSCRIBED_SPEECH,
+        "diarized speech without transcript words: {:.1} s of {:.1} s",
+        speech_coverage.untranscribed_seconds,
+        speech_coverage.speech_seconds
     );
     assert!(
         turn_score.speech_coverage >= MIN_SPEECH_COVERAGE,
