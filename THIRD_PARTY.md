@@ -11,6 +11,8 @@ Belief Lab can invoke an external SemIf checkout through `semif-provider`.
 
 Belief Lab does not copy SemIf source into this repository. The `belief-semif bootstrap` command clones the upstream project at the pinned revision, preserving its own license and notices.
 
+The `llama-server` decision engine (`apps/belief-cli/src/llama_readout.rs`) writes the same prompt as SemIf's direct mode at that revision, so that both engines put the same question to the same model: SemIf's one-sentence system instruction verbatim and its JSON payload shape (`evidence`, `criterion`, lettered `options`). That engine is not SemIf, does not run SemIf code and reports itself as the provider `llama-server`.
+
 SemIf is independent of Jev and TypeSafe. Belief Lab does not describe the adapter as an official Jev implementation or as reproducing Jev's undisclosed model or training.
 
 ## Model artifacts

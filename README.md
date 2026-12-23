@@ -8,6 +8,21 @@ Source-grounded investigation of **which people express or hold which beliefs**,
 
 This first slice works with prepared `belief_evidence_interchange@1` references and separately supplied excerpts/assessments. It does not fetch or verify the original source text, extract source claims, infer calibrated person confidence, create shared identities, or save complete portable investigations. Annotation revisions can be inspected, corrected, withdrawn and exported with their reasons; these remain investigator-supplied history, not a verified record of changes in a person’s mind. The example's numerical assessments are **scripted**, not independently derived; recording a real annotation marks its assessments as analyst-provided. These boundaries are deliberate pending the fuller work under issues #35–#37. See [Workbench](docs/WORKBENCH.md).
 
+## Propose attributions from a source
+
+`belief propose` reads a source document (a diarized transcript or a prepared text), the producer's claim candidates and an investigation's people and scoped propositions, and proposes **who holds what, according to which quoted words**: endorsements, denials, suspensions, positions reported about someone, and mere mentions. A pinned local model reads every verified statement against every proposition; each reading is stored with its receipt, and anything weak, context-dependent or not asserted is an abstention. The output is an evidence batch and an investigation for the people workbench.
+
+```sh
+cargo run --release -- propose \
+  --document examples/proposals/essay/document.json \
+  --candidates examples/proposals/essay/candidates.json \
+  --seed examples/proposals/essay/seed.json \
+  --provenance examples/proposals/essay/provenance.json \
+  --out target/proposals/essay --profile semantic_research
+```
+
+On the 17-minute Russell–Copleston debate this recovers 6 of the 13 owner-approved attributions outright and 2 more in part, with 2 false attributions and the approved no-attribution rule kept; the earlier claim-similarity matcher recovered 2, with 2 false ones and that rule broken ([results](#stage-4-results)). Proposals are unreviewed suggestions, never accepted attributions and never a judgment that a proposition is true. See [Attribution proposals](docs/PROPOSALS.md).
+
 ## Try the workbench
 
 [Open the evidence workbench](https://moritzbrantner.github.io/belief-lab/) to load examples or local JSON files and run the Rust policy → inference → explanation pipeline in your browser. Browser examples use scripted judgments and identify that explicitly.
@@ -41,13 +56,16 @@ Golden outputs for every case in `fixtures/explain/` are checked by `cargo test 
 
 ### Original-source golden test (Russell–Copleston, #63)
 
-`fixtures/golden/russell-copleston-1948/` holds the owner-approved expectations and the committed original audio stream. `audio/source.json` records where the audio came from and its digest. `cargo test --workspace` checks those bytes and the scoring code offline. The real-model run is opt-in. It runs real producer code from audio-analysis: Whisper medium (native Candle) and pyannote community-1 (native ONNX). It then scores golden-excerpt recall in the transcript and speaker-turn agreement (overall and per speaker), and writes a per-stage report to `target/golden/russell-copleston-1948/report.json`:
+`fixtures/golden/russell-copleston-1948/` holds the owner-approved expectations and the committed original audio stream. `audio/source.json` records where the audio came from and its digest. `cargo test --workspace` checks those bytes and the scoring code offline. The real-model run is opt-in. It runs real producer code from audio-analysis: Whisper medium (native Candle) with CTC forced alignment for word times, and pyannote community-1 (native ONNX). It scores golden-excerpt recall in the transcript and speaker-turn agreement (overall and per speaker), drafts claim candidates with proposition-api, proposes attributions with `belief propose`, scores them against the approved expectations, and writes a per-stage report to `target/golden/russell-copleston-1948/report.json`:
 
 **One command** on your workstation (Python 3 standard library; no Python environment to install):
 
 ```bash
-python3 scripts/russell_copleston_stage4.py
+python3 scripts/russell_copleston_stage4.py                                  # stance decisions with SemIf on the CPU
+python3 scripts/russell_copleston_stage4.py --gpu --stance-engine llama-server   # everything on the GPU
 ```
+
+The stance stage makes about 2 600 decisions for this recording. With SemIf on a CPU that takes hours; with `--stance-engine llama-server` (the same pinned Qwen3.5-4B GGUF read through a local `llama-server`) it took 9 minutes on an RTX 3060 Ti. Decisions are stored after every batch, so an interrupted run resumes.
 
 To run Whisper medium on an NVIDIA GPU (recommended for the first 17-minute audio pass),
 use a working CUDA toolkit and NVIDIA driver, then run:
@@ -72,13 +90,13 @@ cargo test --release --manifest-path crates/golden-media/Cargo.toml \
 ```
 
 The runner validates the committed audio and each saved stage's source/model receipts.
-It reuses transcript/turns, pinned proposition-api candidate drafts, and the recorded
-e5/NLI score if the offline replay matches the saved baseline. Missing stages run in order,
-never concurrently. It fetches proposition-api at its **pinned commit** into
-`.local/producers/` when required, starts its pinned local
+It reuses the transcript and turns (only a run with word alignment), the pinned proposition-api
+candidate drafts, and the stored stance decisions of the requested engine when their offline
+replay succeeds. Missing stages run in order, never concurrently. It fetches proposition-api
+at its **pinned commit** into `.local/producers/` when required, starts its pinned local
 `llama-server`, and stops only that server when extraction ends. Interrupted Qwen draft windows
-resume from their request-hash cache. Re-running with complete inputs performs only the
-cheap offline replay, and unchanged diagnostic files are not rewritten.
+resume from their request-hash cache, and interrupted stance decisions from
+`stance-decisions.json`. Re-running with complete inputs performs only the cheap offline replay.
 
 To **require offline-only behavior** (no downloads or model execution), run:
 
@@ -92,15 +110,15 @@ the pinned local model bundles from their owning producers. In particular,
 `GOLDEN_PYANNOTE_BUNDLE` must point to the approved gated community-1 ONNX snapshot, and
 `ORT_DYLIB_PATH` must resolve the compatible ONNX Runtime library if it is not installed in
 the default search path. The Qwen3 model can be downloaded using the exact command printed
-by proposition-api's `scripts/llama-server.sh --env`; the e5/NLI bundles must be materialized
-through nlp-stack/model-runtime. The runner fails with the missing prerequisite instead of
-substituting heuristics or pretending the acceptance test passed. A new machine without those
-gated assets cannot finish solely from a Git checkout. Once they are prepared, the command
-is resumable and does not redownload or re-infer on subsequent runs.
+by proposition-api's `scripts/llama-server.sh --env`; `belief propose` prepares the pinned
+stance model itself (`cargo run -- setup high-memory`). The runner fails with the missing
+prerequisite instead of substituting heuristics or pretending the acceptance test passed. A new
+machine without the gated assets cannot finish solely from a Git checkout. Once they are
+prepared, the command is resumable and does not redownload or re-infer on subsequent runs.
 
-When Stage 4 produces its current known golden failures, the runner still preserves the
-complete report and replays its score before reporting diagnostics. It prints the failed
-acceptance warning separately from a model/runtime failure.
+When Stage 4 fails its acceptance (a false attribution or a violated no-attribution rule), the
+runner still preserves the complete report and diagnostics. It prints the failed acceptance
+warning separately from a model/runtime failure.
 
 The individual stages are still available for troubleshooting:
 
@@ -117,56 +135,71 @@ ORT_DYLIB_PATH=/path/to/libonnxruntime.so GOLDEN_PYANNOTE_BUNDLE=/path/to/approv
 eval "$(../proposition-api/scripts/llama-server.sh --env)"
 bun crates/golden-media/stage4/extract.ts ../proposition-api target/golden/russell-copleston-1948
 
-# Stage 4b: match claims with multilingual-e5-base (nlp-stack#188 preset, cached bundle), map
-# attributions, score, and export them to belief-lab's evidence and attribution contracts.
-cargo test --release --manifest-path $M --test russell_copleston_stage4 -- --ignored --nocapture
+# Stage 4b: stance decisions and proposals with the product command, then the score.
+G=fixtures/golden/russell-copleston-1948/expected-beliefs.json; R=target/golden/russell-copleston-1948
+cargo run -p golden-scoring --bin stance-golden -- prepare $G $R   # seed + provenance from the golden file
+cargo run --release -- propose --document $R/stage4-document.json --candidates $R/stage4-candidates.json \
+  --seed $R/stance-seed.json --provenance $R/stance-provenance.json --out $R \
+  --profile semantic_research [--engine llama-server]
+# Replays the stored decisions offline (no model), scores them, and writes the report, summary
+# and diagnostics. Exit 3: scored, but the acceptance failed.
+cargo run -p golden-scoring --bin stance-golden -- score $G $R
 
-# Replay the saved Stage 4 inputs, including similarities.json and polarity.json, entirely
-# offline. No Whisper, pyannote, Qwen, embeddings or NLI model is loaded. The command refuses
-# source-document digest mismatches and scoring drift from attributions-report.json.
-cargo run -p golden-scoring --bin stage4-diagnostics -- \
-  fixtures/golden/russell-copleston-1948/expected-beliefs.json \
-  target/golden/russell-copleston-1948
+# Optional baseline: the earlier matcher (producer cues + e5 cosine + NLI) on the same document
+# and candidates, written under $R/claim-similarity/ (GOLDEN_DOWNLOAD_MODELS=1 fetches the two
+# pinned nlp-stack bundles). `--claim-similarity-baseline` on the runner does both steps.
+cargo test --release --manifest-path $M --test russell_copleston_stage4 -- --ignored --nocapture
+cargo run -p golden-scoring --bin stage4-diagnostics -- $G $R/claim-similarity
 ```
 
-`crates/golden-media` sits outside the workspace, so ordinary builds never compile the model stacks. Whisper medium downloads on first use. `GOLDEN_THREADS` caps CPU threads (default 4); `--gpu` accelerates Whisper and leaves other stage execution unchanged. The approved pyannote snapshot is the one audio-analysis's `loadCommunityDiarizationResources` materializes; its two gated PLDA inputs can come from a local Hugging Face cache of the pinned revision (the loader checks every digest).
+`crates/golden-media` sits outside the workspace, so ordinary builds never compile the model stacks. Whisper medium and the alignment model download on first use. `GOLDEN_THREADS` caps CPU threads (default 4); `--gpu` accelerates Whisper only, `--stance-engine llama-server` the stance decisions. The approved pyannote snapshot is the one audio-analysis's `loadCommunityDiarizationResources` materializes; its two gated PLDA inputs can come from a local Hugging Face cache of the pinned revision (the loader checks every digest).
 
-Stage 4 follows the owner decisions of 2026-11-04 (#63):
+Stage 4 follows the owner decisions for #63 and #36 (`Q2`: Belief Lab joins candidates to speakers; `Q3`: a policy-gated semantic decision proposes the stance):
 
-- **Document.** The transcript text, one segment per speaker turn (consecutive Whisper segments whose longest-overlapping diarization label maps to the same golden person). The label → person mapping is the one-to-one assignment with the most agreement against the golden turns, as in the stage-3 score. A byte offset's time is interpolated linearly inside its Whisper segment.
-- **Spans.** A candidate is attributed only when its quote is exactly the transcript bytes at its offsets and its speaker is its turn's speaker.
-- **Stance.** For the speaker (empty reporting) or the innermost holder: `asserted` → `endorses`, `negated` → `endorses_negation`, `questioned` → `no_stance`, `hedged` → `no_stance` plus a `hedged` flag (never `suspends_judgment`), `conditional` (only supposed; proposition-api draft-v3) → `no_stance`. Outer reporting layers whose holder is the speaker ("I think") are the speaker's own assertion. Otherwise every outer reporter gets `no_stance` / `reported_position` with `aboutPerson` and `attributedStance`, and a holder who is a golden person gets the stance as a `reported_position` `via` the reporter. Holders resolve to golden people by a unique name word ("Father Copleston" → `copleston`); others ("Sartre", "he") stay unresolved.
-- **Matching.** A claim matches an expected attribution when the e5 cosine (symmetric input) between its canonical text and the golden proposition is at least `SIMILARITY_THRESHOLD` and its time is within ±30 s of `approxSeconds`. **Polarity** (owner decision 2026-11-04): the pinned multilingual NLI preset (`MoritzLaurer/mDeBERTa-v3-base-xnli-multilingual-nli-2mil7` @ `b5113eb`, nlp-stack#195) then judges the claim's canonical text (premise) against the golden proposition (hypothesis). Entailment keeps the stance, contradiction flips `endorses` ↔ `endorses_negation`, and neutral is no match (listed as an `nli_neutral` near-miss). The judgments with their probabilities are written to `polarity.json`, and a pair at or above the threshold without one fails the run. An attribution is a hit when person, stance, kind, reporter (`via`/`aboutPerson`/`attributedStance`) and span (half the words of the shorter quote shared) all agree. `no_stance_evidence` entries and `expectedNoAttribution` rules are violated by an attributed stance on a matching claim; for the latter only from the person's own words (a report `via` someone is allowed). A fabricated attribution states a stance on a matched golden proposition that the golden file does not give that person.
-- **Report.** `attributions-report.json` (every expected entry with its best check, fabrications, near-misses within 0.05 below the threshold or 30–60 s away, and the threshold calibration), `attributions-summary.md`, `claims.json`, and `belief-lab-evidence.json` / `belief-lab-investigation.json` (a `belief_evidence_interchange` v2 batch and a `belief_person_attributions` v3 investigation that belief-lab's attribution report accepts; the reporter chain is evidence parentage, the `hedged` flag has no field there). `attributions-diagnostics.json` and `.md` cover every expectation, fabrication, and forbidden own-words attribution with the candidate's exact quote/span, speaker/turn, stance cue, reporting chain, similarity, NLI label/probabilities, and observed failed gates. Candidate views include nearby times, source-quote overlaps and high-cosine alternatives; observed gate failures are not asserted to be model-error root causes. The offline replay command regenerates only these diagnostic files and checks the exact saved scoring baseline first.
+- **Document.** The transcript text with one segment per speaker turn. The speaker join votes per sentence over the producer's aligned words: a sentence's speaker is the diarization label that overlaps its words longest, so a transcript segment that spans a speaker change is split where the speakers change (33 turns here; joining whole Whisper segments gave 29 and put, for example, Copleston's question at 831 s into Russell's turn). The label → person mapping is the one-to-one assignment with the most agreement against the golden turns, as in the stage-3 score. A byte offset's time is its aligned word's.
+- **Statements.** A candidate is read only when its quote is exactly the transcript bytes at its offsets and its speaker is its turn's speaker.
+- **Stance.** `belief propose` ([Attribution proposals](docs/PROPOSALS.md)) asks, for every statement, every person it may be about (its speaker and each golden person it names, tolerating a misspelled "Coppiston") and every golden proposition, which of `endorses`, `endorses_negation`, `suspends_judgment`, `mentions` or `unrelated` the statement shows, once in context and once alone. A stance is proposed only when both readings agree, the weaker option score reaches the floor (0.9), and proposition-api read the claim as `asserted` or `negated` (2026-11-04 stance map: `questioned`, `hedged` and `conditional` state no position). The speaker's own stance is an `explicit_endorsement`; a named person's stance is a `reported_position` `via` the speaker, who gets `no_stance` / `reported_position` with `aboutPerson` and `attributedStance`; a mention is `no_stance` / `quotation_or_criticism`.
+- **Scoring.** Each proposal names its proposition, so scoring involves no model: an attribution is a hit when proposition, time (±30 s of `approxSeconds`), person, stance, kind, reporter (`via`/`aboutPerson`/`attributedStance`) and span (half the words of the shorter quote shared) all agree. `no_stance_evidence` entries and `expectedNoAttribution` rules are violated by an attributed stance; for the latter only from the person's own words. A fabricated attribution states a stance on a golden proposition that the golden file does not give that person. The golden file states a report from one side (the reporter's or the reported person's); the other side of that same report is expected, not fabricated.
+- **Report.** `stance-decisions.json` (every decision with its receipt and option scores), `stance-proposals.json` (statements, proposals, abstentions with reasons), `attributions-report.json` (every expected entry with its best check, fabrications, and the option-score floor sweep), `attributions-summary.md`, `attributions-diagnostics.md` (for every entry that is not a hit, the decisions about its proposition near its time in both views), and `belief-lab-evidence.json` / `belief-lab-investigation.json` / `belief-lab-report.json` (the proposals as an investigation the people workbench opens).
 
-#### Stage 4 calibration
+#### Stage 4 results
 
-`SIMILARITY_THRESHOLD` is **0.92**. It is the highest threshold that keeps the most hits in the polarity sweep (`calibration.thresholdSweep` in `attributions-report.json`) of the run below; there it also gives the fewest fabrications. The run used:
+Run of 2026-12-23: Whisper medium + wav2vec2 alignment + pyannote community-1 (turn agreement 0.978, golden excerpts found 0.977); proposition-api main `d3613a0`, draft-v3 on Qwen3-8B Q4_K_M (150 candidates, all verified); stance decisions by `llama-server:high-memory` (Qwen3.5-4B Q4_K_M with SemIf's prompt, rubric `stance-v1`, 2 592 decisions in two views), profile `semantic_research`.
 
-- Whisper medium + pyannote community-1 (turn agreement 0.979);
-- proposition-api main `d3613a0`, draft-v3 on Qwen3-8B Q4_K_M: 149 grounded candidates out of 161 drafted, 16 marked `conditional`, 2 invented self-layers dropped;
-- multilingual-e5-base (symmetric `query: ` input);
-- the mDeBERTa NLI preset, run on the 603 pairs with cosine ≥ 0.80.
+| run | hit | partial | miss | false attributions | `expectedNoAttribution` held |
+|---|---|---|---|---|---|
+| claim-similarity matcher, per-segment speaker join (the state before, reproduced the same day) | 2 | 0 | 11 | 2 | no |
+| claim-similarity matcher, word-level speaker join | 1 | 0 | 12 | 2 | no |
+| **stance decisions, word-level speaker join, floor 0.9** | **6** | **2** | **5** | **2** | **yes** |
 
-| threshold | hit | partial | miss | fabricated | `no_stance_evidence` violated | `expectedNoAttribution` held |
+Option-score floor sweep of the same stored decisions (`calibration.minOptionScoreSweep`):
+
+| floor | hit | partial | miss | false attributions | proposals | `expectedNoAttribution` held |
 |---|---|---|---|---|---|---|
-| 0.80 | 2 | 6 | 5 | 50 | 1 | no |
-| 0.84 | 2 | 4 | 7 | 18 | 0 | no |
-| 0.88 | 2 | 2 | 9 | 7 | 0 | no |
-| 0.90 | 2 | 1 | 10 | 3 | 0 | no |
-| **0.92** | **2** | **0** | **11** | **2** | **0** | **no** |
-| 0.93 | 1 | 0 | 12 | 2 | 0 | no |
-| 0.95 | 0 | 0 | 13 | 1 | 0 | no |
+| 0.50 | 9 | 2 | 2 | 6 | 139 | no |
+| 0.60 | 8 | 2 | 3 | 5 | 103 | no |
+| 0.70 | 7 | 3 | 3 | 2 | 66 | yes |
+| 0.80 | 6 | 4 | 3 | 2 | 46 | yes |
+| **0.90** | **6** | **2** | **5** | **2** | **29** | **yes** |
+| 0.95 | 4 | 0 | 9 | 2 | 15 | yes |
+| 0.99 | 2 | 0 | 11 | 1 | 4 | yes |
 
-The same candidates scored with cosine alone (`calibration.thresholdSweepCosineOnly`) give 5 hits at 0.80–0.87 (fabricated 189 → 23), 4 hits at 0.88 (10 fabricated) and 3 hits at 0.89–0.92 (7 → 2 fabricated). The NLI check removes most fabrications. It also removes correct matches: the golden propositions are abstract ("The argument from contingency is a sound argument for God's existence"), and the claims that support them are judged neutral. It misjudges some claims too: "the world is intrinsically unintelligible apart from the existence of God" counts as a contradiction of world-has-explanation, and "the notion of the world having an explanation is a mistake" counts as entailment. e5 alone does not separate the propositions: golden proposition pairs score 0.749–0.904 against each other.
+The floor is the default of `belief propose` (0.9), not the best row of this table. The stage still fails its acceptance, which requires no false attribution.
 
-The cosine-only baseline before these changes (draft-v2, threshold 0.88): 4 hit, 1 partial, 8 miss, 8 fabricated (#83).
+What is wrong, recorded rather than worked around:
 
-Known gaps, recorded rather than worked around:
+- **Both false attributions** come from one passage that Whisper garbled. Russell says "Certainly the question 'does the cause of the world exist?' is a question that has meaning. But if you say 'Yes, God is the cause of the world' …"; the transcript drops "but if you say" and reads "Yes, God is the cause of the world." as his own sentence. The model reads it as written (`endorses` world-has-explanation, 0.97) and reads "is a question that has meaning" as endorsing that the question is legitimate (0.99), against the approved `endorses_negation` from the end of the debate. "Then God exists" in the same passage is kept out only because the two views disagree.
+- **#1, #2, #3** (the narrator's reports): read correctly in both views, but the weaker score is below the floor (Russell `suspends_judgment` 0.79 / 0.92, Copleston `endorses` 0.65 / 0.94). They are hits at a floor of 0.6.
+- **#7** (Copleston, "has for me a definite meaning"): the denial has to be inferred; in context the model reads it (0.51), alone it does not.
+- **#14** (Copleston on Sartre): read as a mention in both views at 0.58, below the floor.
+- **#12** (Russell, "yes, that's my position"): diarization gives these two seconds to Copleston, and proposition-api rejects the candidates of that turn. The hit is partial because Russell's denial is found in his preceding sentence instead.
+- **#13** (Copleston's rhetorical question): proposition-api drops the candidate because the model lower-cased its first letter (`quote_not_in_source`), and no rule proposes an `inferred_belief`.
 
-- **Kinds the mapping does not produce:** `inferred_belief` (#13) and `quotation_or_criticism` (#14) score at best partial.
-- **Hypotheticals:** draft-v3 still marks Russell's "Then God exists" (537 s) as `asserted`, which violates `expectedNoAttribution` for russell / god-exists.
-- **Name spelling:** Whisper writes "Coppiston" for Copleston, and the narrator's reported positions (#1–#3) are missed.
+The numbers are from one recording, and the abstention rules were developed on it; the essay example is the only other source the path has run on. The SemIf engine (the owner's choice in `#36.Q3`) was run end-to-end on the essay and on debate subsets only, because the full run takes hours on a CPU. On the essay's 42 decisions the two engines selected the same reading in 41 and proposed the same attributions. Which engine may propose stance for accepted work is an owner decision.
+
+#### Claim-similarity baseline
+
+The earlier matcher maps proposition-api's stance cues directly (`asserted` → `endorses`, `negated` → `endorses_negation`, the rest → `no_stance`), links a claim to a golden proposition when the multilingual-e5-base cosine of the two texts is at least 0.92, and lets the pinned mDeBERTa NLI preset keep, flip or drop the stance (owner decision 2026-11-04). It stays runnable (`--claim-similarity-baseline`) for comparison. It misses most entries because the golden propositions are abstract paraphrases: e5 does not separate them (golden proposition pairs score 0.749–0.904 against each other), and NLI judges the supporting claims neutral.
 
 For real local semantic scoring:
 

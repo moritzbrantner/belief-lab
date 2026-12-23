@@ -87,4 +87,16 @@ Workflow hosts own scheduling, retries, cancellation, and fan-out/fan-in. They s
 
 `insert_model_panel` stores every member atomically after validating dependencies and request evidence. Belief explanations retain complete panels touching the selected derivation, including correlated alternatives and unknowns. Historical panel receipts remain inspectable after evidence invalidation.
 
-Local llama.cpp scoring uses only the tokenizer cache prepared by setup, and provider execution has a 10-minute deadline. Model downloads have a one-hour bound and bounded retries; initial native dependency compilation streams progress until completion or user interruption.
+Local llama.cpp scoring uses only the tokenizer cache prepared by setup, and provider execution has a deadline: ten minutes to load the model and decide once, plus one minute per further decision of a batch. Model downloads have a one-hour bound and bounded retries; initial native dependency compilation streams progress until completion or user interruption.
+
+## Batches
+
+`SemanticDecisionEngine::decide_all` decides several authorized requests and returns one receipt per request, in order; any failure fails the whole call. The default decides one at a time. `SemifProvider` runs one SemIf process for the batch in SemIf's `serial` mode: the model loads once and consecutive requests with the same state reuse its prefix. SemIf reports that readout in every result row, so a batch receipt never claims a fresh direct evaluation. A batch of one stays a `direct` evaluation.
+
+## Stance decisions and a second engine
+
+`belief propose` asks, for a verified source statement, a person and a scoped proposition, which of five readings holds (`endorses`, `endorses_negation`, `suspends_judgment`, `mentions`, `unrelated`). These are ordinary authorized decisions of class `descriptive` over one evidence reference used for `direct_support`; their option scores remain conditional option probabilities and are never exported as a confidence. See [Attribution proposals](PROPOSALS.md).
+
+The CLI's `llama-server` engine (`apps/belief-cli/src/llama_readout.rs`) is a second implementation of `SemanticDecisionEngine`. It starts a local `llama-server` with one of the pinned GGUF artifacts (size and SHA-256 verified first), refuses a server that reports another model file, writes SemIf's direct prompt (its system instruction and its JSON payload, byte for byte), renders it with the model's own chat template (thinking disabled), and reads the first-token log-probabilities of the option letters among the top 64 tokens, renormalized over the declared options. An option letter outside those tokens scores zero; no option letter at all is an error. Its receipts name the provider `llama-server`, the llama.cpp build, the model with its GGUF digest, the prompt digest and that readout.
+
+Both engines therefore put the same question to the same model; only the readout path differs (llama.cpp on a GPU, top-token probabilities, against SemIf's CPU logits over the answer slots). On the essay example's 42 decisions the two selected the same reading in 41, with option scores up to 0.2 apart. The engine is still not SemIf: a decision stored by one never answers a request for the other.
