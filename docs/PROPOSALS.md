@@ -117,6 +117,6 @@ cargo run --release -- propose \
 
 - Proposals are only as good as the source text. A transcription that drops a conditional ("but if you say …") leaves a sentence that reads as an assertion, and a diarization error puts a short reply into the other speaker's turn. Neither is corrected here (producer truth).
 - A candidate the producer rejects (for example an unverifiable reporting layer) never reaches a decision.
-- Sentence boundaries are punctuation-based (initials such as `F.C.` do not split; titles such as `Dr.` do). They only choose the context an excerpt shows.
+- Sentence boundaries are punctuation-based. Initials such as `F.C.` and a short list of English titles and abbreviations (`Dr.`, `Mr.`, `Prof.`, `e.g.` …) do not end a sentence; other abbreviations do. Boundaries decide which words vote together for a speaker and which context an excerpt shows.
 - The decision models are small local models. Their readings shift with context and wording; the stored decisions and the option-score floor sweep of the golden run show how much.
 - No conviction, no `confidence (observation)` and no `confidence (person)` is derived.

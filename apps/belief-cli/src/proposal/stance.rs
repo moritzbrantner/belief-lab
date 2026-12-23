@@ -14,7 +14,7 @@
 //! the proposition is true, and the option scores stay conditional option probabilities: they
 //! decide whether to abstain, and are never exported as a confidence.
 use super::candidates::{words, ByteSpan, Candidate, SourcePerson, UnattributedCandidate};
-use super::document::SourceDocument;
+use super::document::{abbreviates, SourceDocument};
 use crate::attribution::ScopedProposition;
 use belief_core::{EvidencePurpose, EvidenceRef, InferenceClass};
 use belief_policy::PolicyConfig;
@@ -363,7 +363,8 @@ fn statement(
 }
 
 /// Byte spans of the sentences in `text[start..end]`. A sentence ends at `.`, `?` or `!` before
-/// whitespace, except after initials such as `F.C.` or `T.` (which would split a name).
+/// whitespace, except after initials such as `F.C.` and titles such as `Dr.` (which would split
+/// a name); the speaker join of `document` uses the same rule.
 fn sentence_spans(text: &str, start: usize, end: usize) -> Vec<ByteSpan> {
     let body = &text[start..end];
     let mut spans = Vec::new();
@@ -380,13 +381,7 @@ fn sentence_spans(text: &str, start: usize, end: usize) -> Vec<ByteSpan> {
             .rsplit(char::is_whitespace)
             .next()
             .unwrap_or_default();
-        let initials = character == '.'
-            && !word.is_empty()
-            && word.chars().count() <= 5
-            && word
-                .split('.')
-                .all(|part| part.chars().count() == 1 && part.chars().all(char::is_uppercase));
-        if initials {
+        if character == '.' && abbreviates(word) {
             continue;
         }
         spans.push(ByteSpan {

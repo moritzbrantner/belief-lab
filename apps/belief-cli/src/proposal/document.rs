@@ -267,9 +267,32 @@ fn words_spell_the_segment(piece: &TimedText) -> bool {
 }
 
 fn ends_sentence(word: &str) -> bool {
-    word.trim()
-        .trim_end_matches(['"', '\'', '”', '’', ')', ']'])
-        .ends_with(['.', '?', '!'])
+    let word = word
+        .trim()
+        .trim_end_matches(['"', '\'', '”', '’', ')', ']']);
+    match word.strip_suffix('.') {
+        Some(stem) => !abbreviates(stem),
+        None => word.ends_with(['?', '!']),
+    }
+}
+
+/// Titles and abbreviations whose period belongs to the word and does not end a sentence.
+const ABBREVIATIONS: [&str; 14] = [
+    "mr", "mrs", "ms", "dr", "prof", "fr", "rev", "st", "sr", "jr", "vs", "cf", "e.g", "i.e",
+];
+
+/// True when the period after `stem` (a word without that period) belongs to the word: a title
+/// such as `Dr`, or initials such as `F.C` or `T`. A lone `I` is the pronoun, not an initial.
+pub(crate) fn abbreviates(stem: &str) -> bool {
+    let stem = stem.trim_start_matches(|character: char| !character.is_alphanumeric());
+    if stem.is_empty() || stem == "I" {
+        return false;
+    }
+    let initials = stem.chars().count() <= 5
+        && stem
+            .split('.')
+            .all(|part| part.chars().count() == 1 && part.chars().all(char::is_uppercase));
+    initials || ABBREVIATIONS.contains(&stem.to_lowercase().as_str())
 }
 
 /// The mapped diarization label that overlaps the units longest.

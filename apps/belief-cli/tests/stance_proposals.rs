@@ -735,7 +735,7 @@ fn decisions_are_saved_after_every_engine_call() {
 /// through the same entry point and yields source-text evidence without a media span.
 #[test]
 fn a_prepared_text_uses_the_same_path() {
-    let text = "A. A. Lovelace argues that the engine can compose music. I doubt that it can originate anything.";
+    let text = "Dr. A. A. Lovelace argues that the engine can compose music. I doubt that it can originate anything.";
     let document = SourceDocument {
         id: "essay".into(),
         kind: DocumentKind::Text,
@@ -802,12 +802,13 @@ fn a_prepared_text_uses_the_same_path() {
     )
     .unwrap();
 
-    // "A. A. Lovelace argues …" is one sentence, not three: initials do not end a sentence.
+    // "Dr. A. A. Lovelace argues …" is one sentence, not four: a title and initials do not end
+    // a sentence.
     assert_eq!(
         run.statements.statements[0].excerpt,
         Excerpt {
             before: Vec::new(),
-            sentence: Some("A. A. Lovelace argues that the engine can compose music.".into()),
+            sentence: Some("Dr. A. A. Lovelace argues that the engine can compose music.".into()),
             speaker: "The essay's author".into(),
             statement: "the engine can compose music".into(),
             after: vec!["The essay's author: I doubt that it can originate anything.".into()],
