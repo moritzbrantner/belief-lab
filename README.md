@@ -167,42 +167,45 @@ Stage 4 follows the owner decisions for #63 and #36 (`Q2`: Belief Lab joins cand
 
 #### Stage 4 results
 
-Run of 2026-12-23: Whisper medium + wav2vec2 alignment + pyannote community-1 (turn agreement 0.978, golden excerpts found 0.977); proposition-api main `613ba4f`, draft-v4 on Qwen3-8B Q4_K_M (153 candidates, all verified; 2 quotes the draft had re-cased were located, 2 candidates rejected for a reporting cue outside the quote's sentence); stance decisions by the `llama-server` engine with SemIf's prompt (rubric `stance-v1`, 2 656 decisions in two views per model), profile `semantic_research`, floor 0.9.
+Run of 2026-12-24: Whisper medium + wav2vec2 alignment + pyannote community-1 from audio-analysis `6a509bb` (turn agreement 0.978, golden excerpts found 0.955, no diarized speech of 1 s or more without transcript words); proposition-api main `351ee2a`, draft-v4 on Qwen3-8B Q4_K_M (152 candidates, all verified; 5 quotes the draft had re-cased were located, 1 candidate rejected for a quote that is not in the transcript and 2 for a reporting cue outside the quote's sentence); stance decisions by the `llama-server` engine with SemIf's prompt (rubric `stance-v1`, 2 608 decisions in two views per model), profile `semantic_research`, floor 0.9.
 
 | run | hit | partial | miss | false attributions | `expectedNoAttribution` held |
 |---|---|---|---|---|---|
-| claim-similarity matcher, per-segment speaker join (the state before, reproduced the same day on draft-v3 candidates) | 2 | 0 | 11 | 2 | no |
-| claim-similarity matcher, word-level speaker join (draft-v3 candidates) | 1 | 0 | 12 | 2 | no |
-| stance decisions, Qwen3.5-4B (`high-memory`) | 6 | 2 | 5 | 3 | yes |
-| **stance decisions, Qwen3.5-9B (`workstation`, the default)** | **6** | **3** | **4** | **1** | **yes** |
+| claim-similarity matcher, per-segment speaker join (the state before, reproduced on 2026-12-23 on draft-v3 candidates) | 2 | 0 | 11 | 2 | no |
+| claim-similarity matcher, word-level speaker join (2026-12-23, draft-v3 candidates) | 1 | 0 | 12 | 2 | no |
+| stance decisions, Qwen3.5-9B, run of 2026-12-23 (audio-analysis `7267865`, which lost the ends of Whisper chunks) | 6 | 3 | 4 | 1 | yes |
+| stance decisions, Qwen3.5-4B (`high-memory`) | 5 | 3 | 5 | 2 | yes |
+| **stance decisions, Qwen3.5-9B (`workstation`, the default)** | **7** | **3** | **3** | **1** | **yes** |
 
 Option-score floor sweep of the stored decisions (`calibration.minOptionScoreSweep`), as hit / partial / miss / false attributions:
 
 | floor | Qwen3.5-4B | Qwen3.5-9B | 9B proposals |
 |---|---|---|---|
-| 0.50 | 9 / 2 / 2 / 7 (rule violated) | 8 / 4 / 1 / 2 | 203 |
-| 0.70 | 7 / 3 / 3 / 3 | 8 / 4 / 1 / 2 | 123 |
-| 0.80 | 6 / 4 / 3 / 3 | 7 / 4 / 2 / 2 | 96 |
-| **0.90** | 6 / 2 / 5 / 3 | **6 / 3 / 4 / 1** | **62** |
-| 0.95 | 5 / 0 / 8 / 2 | 5 / 3 / 5 / 1 | 39 |
-| 0.98 | 3 / 0 / 10 / 1 | 5 / 0 / 8 / 0 | 15 |
-| 0.99 | 2 / 0 / 11 / 1 | 4 / 0 / 9 / 0 | 10 |
+| 0.50 | 10 / 2 / 1 / 4 | 8 / 5 / 0 / 2 | 179 |
+| 0.70 | 8 / 3 / 2 / 2 | 7 / 5 / 1 / 2 | 118 |
+| 0.80 | 5 / 5 / 3 / 2 | 7 / 3 / 3 / 2 | 90 |
+| **0.90** | 5 / 3 / 5 / 2 | **7 / 3 / 3 / 1** | **63** |
+| 0.95 | 4 / 1 / 8 / 1 | 5 / 3 / 5 / 1 | 40 |
+| 0.98 | 3 / 0 / 10 / 1 | 5 / 2 / 6 / 0 | 17 |
+| 0.99 | 1 / 0 / 12 / 1 | 4 / 0 / 9 / 0 | 9 |
 
-The larger model is the default because it makes fewer false attributions at every floor, keeps the no-attribution rule at every floor, and finds about as many expected attributions; it was chosen on this recording, which is one data point. The floor (0.9) is the default of `belief propose`, approved by the owner on 2026-12-23 together with the agreement of the two views; it is not the best row of this table. The stage still fails its acceptance, which requires no false attribution.
+The larger model is the default because it makes fewer or as many false attributions at every floor from 0.5 and finds more expected attributions from 0.8; it was chosen on this recording, which is one data point. Both models keep the no-attribution rule at every floor. The floor (0.9) is the default of `belief propose`, approved by the owner on 2026-12-23 together with the agreement of the two views; it is not the best row of this table. The stage still fails its acceptance, which requires no false attribution.
 
-An earlier run of the same day used proposition-api `d3613a0` (draft-v3, 150 candidates). Its outputs were lost when a cleanup removed `target/`, so it cannot be replayed. It scored the same at the default floor with the 9B model (6 / 3 / 4 / 1) and one false attribution fewer with the 4B model (6 / 2 / 5 / 2) and with the 9B model at floors up to 0.85. The additional false attribution comes from one sentence, described below.
+**What the transcription fix changed.** Until audio-analysis#293, the producer lost the end of a Whisper chunk whenever the chunk stopped inside an utterance: 21 of the 36 chunks of this recording, 43 s of the 862 s of diarized speech, always in the middle of a sentence ("Take the proposition, if there is a contingent being, then there is a necessary being. ~~I consider that proposition hypothetically expressed~~ is a necessary proposition."). The transcript now has 2 831 aligned words instead of 2 673. The stage 1–3 test reports diarized speech without transcript words (`diarizedSpeechCoverage`) and fails above 2 %, because the excerpt score did not notice the loss. The excerpt score fell from 43 to 42 of 44 for a reason unrelated to the audio: "we seem to have arrived at an impasse" is transcribed as "we seem to arrive at an impasse" in both runs (6 of 8 words), and the earlier run only reached 7 because an untimed 30-second segment put a "have" from another sentence into the window.
+
+The run of 2026-12-23 is kept in the table for comparison; it used proposition-api `613ba4f` (153 candidates). At the default floor the 9B model gains one hit (#14, by 0.01 over the floor), and the 4B model goes from 6 / 2 / 5 / 3 to 5 / 3 / 5 / 2: one hit becomes a partial, and the false attribution that came from the lost words is gone (see "Transcription" below). An earlier run of that day with proposition-api `d3613a0` (draft-v3) was lost when a cleanup removed `target/`.
 
 What is wrong with the default run, recorded rather than worked around:
 
 - **The false attribution** (181 s): from Copleston's "the totality of objects must have a reason external to itself" the model reads that he denies "The world is gratuitous" (0.98). The approved file gives him no stance on that proposition, only his criticism of Sartre.
-- **A second false attribution below the floor** (1019 s): Copleston's "Your general point then, Lord Russell, is that it's illegitimate even to ask the question of the cause of the world" is read as Copleston's own denial (0.88 / 0.89). It is an abstention at 0.9 and a proposal at floors up to 0.85; the 4B model proposes it at the default floor (its third false attribution). proposition-api draft-v4 passes the sentence as Copleston's assertion without a reporting layer; draft-v3 had rejected it because the draft named Copleston as the reported holder.
-- **#1** (the narrator on Russell): read as `suspends_judgment` in both views (0.79 / 0.75), below the floor; the partial comes from the narrator's next sentence. **#3** (the narrator on Copleston and provability): the views disagree.
-- **#7** (Copleston, "has for me a definite meaning"): the denial has to be inferred; in context the model reads it weakly (0.40), alone not at all.
-- **#10** (Copleston, "intrinsically unintelligible apart from the existence of God"): read as `endorses` in both views, but at 0.42 / 0.66.
-- **#14** (Copleston on Sartre): read as a mention in both views (0.88 / 0.92), just below the floor.
+- **A second false attribution below the floor** (1019 s): Copleston's "Your general point then, Lord Russell, is that it's illegitimate even to ask the question of the cause of the world" is read as Copleston's own denial (0.88 / 0.88). It is an abstention at 0.9 and a proposal at floors up to 0.85; the 4B model proposes it at the default floor. proposition-api draft-v4 passes the sentence as Copleston's assertion; its reporting layer names Copleston himself with the cue "is" instead of the person addressed.
+- **#1** (the narrator on Russell): read as `suspends_judgment` in both views, but at 0.40 in context (0.99 alone); the partial comes from the narrator's next sentence. **#3** (the narrator on Copleston and provability): the views disagree.
+- **#7** (Copleston, "has for me a definite meaning"): the denial has to be inferred; the views disagree, and in context the model reads `endorses` (0.52).
+- **#10** (Copleston, "intrinsically unintelligible apart from the existence of God"): read as `endorses` in both views, but at 0.58 / 0.67.
+- **#14** (Copleston on Sartre): now a hit, read as a mention at 0.91 / 0.92. In the earlier run the same sentence scored 0.88 in context; the words before it are among those the transcription fix restored. A margin of 0.01 is not a stable result.
 - **#12** (Russell, "yes, that's my position"): diarization gives these two seconds to Copleston, and proposition-api rejects the candidate because the draft gives it a reporting cue from another sentence. Had it passed, it would count as Copleston's words. The hit is partial because Russell's denial is found in his preceding sentence instead.
-- **#13** (Copleston's rhetorical question): proposition-api now drafts it as `questioned`; the model reads it as a mention (0.92 / 0.85), and no rule proposes an `inferred_belief` (owner, 2026-12-23).
-- **Transcription:** Whisper drops "but if you say" before "Yes, God is the cause of the world … Then God exists", so the transcript reads as Russell asserting it. The 9B model does not take these for his position; the 4B model takes "Yes, God is the cause of the world" for it (532 s, one of its three false attributions). Its remaining one is Russell's "Certainly the question, does the cause of the world exist, is a question that has meaning" (524 s), read as endorsing that the question of the world's cause is legitimate.
+- **#13** (Copleston's rhetorical question): drafted as `asserted` in this run (`questioned` in the earlier one); the model reads `endorses` in context (0.80) and a mention alone (0.85), so the views disagree, and no rule proposes an `inferred_belief` (owner, 2026-12-23).
+- **Transcription:** the earlier transcript lacked "But if you say" before "Yes, God is the cause of the world … Then God exists", so it read as Russell asserting it, and the 4B model took it for his position (532 s). With the words restored, proposition-api no longer drafts "Yes, God is the cause of the world" as Russell's assertion, and that false attribution is gone. It still drafts "Then God exists" as one; neither model takes it for his position. The 4B model's remaining ones are the sentence at 1019 s and Russell's "Certainly the question, does the cause of the world exist, is a question that has meaning" (524 s), read as endorsing that the question of the world's cause is legitimate. What remains wrong in the transcript: a chunk end inside a sentence now ends with a period or an ellipsis ("But if you say... Yes, God is the cause of the world."), which splits the sentence for the speaker vote and the excerpts; one recovered phrase is misheard ("of which they procure you to God" for "peculiar to God", which costs the one candidate rejected for its quote); and names stay wrong ("Coppiston", "Cogleston", "Sark").
 
 The numbers are from one recording, and the abstention rules were developed on it; the essay example is the only other source the path has run on. Owner decision of 2026-12-23: the `llama-server` engine proposes stance by default (`#36.Q3` had named SemIf). SemIf itself was run end-to-end on the essay and on debate subsets only, because the full run takes hours on a CPU; on the essay's 42 decisions the two engines selected the same reading in 41 with the 4B model and proposed the same attributions.
 
