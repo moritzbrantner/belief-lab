@@ -66,7 +66,7 @@ python3 scripts/russell_copleston_stage4.py --gpu                    # Whisper a
 python3 scripts/russell_copleston_stage4.py --stance-engine semif   # stance decisions with SemIf on the CPU
 ```
 
-The stance stage makes about 2 600 decisions for this recording, read by default from the pinned Qwen3.5-9B GGUF through a local `llama-server`: 23 minutes on an RTX 3060 Ti, which holds only part of that model (9 minutes with `--stance-tier high-memory`, the 4B model, which fits). With `--stance-engine semif` on a CPU the same decisions take hours. Decisions are stored after every batch, so an interrupted run resumes.
+The stance stage makes about 2 600 decisions for this recording, read by default from the pinned Qwen3.5-9B GGUF through a local `llama-server`: 14 and 23 minutes in the two runs so far on an RTX 3060 Ti, which holds only part of that model and was shared with other jobs (12 and 9 minutes with `--stance-tier high-memory`, the 4B model, which fits). With `--stance-engine semif` on a CPU the same decisions take hours. Decisions are stored after every batch, so an interrupted run resumes.
 
 To run Whisper medium on an NVIDIA GPU (recommended for the first 17-minute audio pass),
 use a working CUDA toolkit and NVIDIA driver, then run:
@@ -173,9 +173,9 @@ Run of 2026-12-24: Whisper medium + wav2vec2 alignment + pyannote community-1 fr
 |---|---|---|---|---|---|
 | claim-similarity matcher, per-segment speaker join (the state before, reproduced on 2026-12-23 on draft-v3 candidates) | 2 | 0 | 11 | 2 | no |
 | claim-similarity matcher, word-level speaker join (2026-12-23, draft-v3 candidates) | 1 | 0 | 12 | 2 | no |
-| stance decisions, Qwen3.5-9B, run of 2026-12-23 (audio-analysis `7267865`, which lost the ends of Whisper chunks) | 6 | 3 | 4 | 1 | yes |
 | stance decisions, Qwen3.5-4B (`high-memory`) | 5 | 3 | 5 | 2 | yes |
 | **stance decisions, Qwen3.5-9B (`workstation`, the default)** | **7** | **3** | **3** | **1** | **yes** |
+| stance decisions, Qwen3.5-9B, run of 2026-12-23 (audio-analysis `7267865`, which lost the ends of Whisper chunks) | 6 | 3 | 4 | 1 | yes |
 
 Option-score floor sweep of the stored decisions (`calibration.minOptionScoreSweep`), as hit / partial / miss / false attributions:
 
