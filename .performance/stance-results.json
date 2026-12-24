@@ -1,14 +1,14 @@
 {
   "golden": "russell-copleston-1948",
-  "run": "2026-12-23",
+  "run": "2026-12-24",
   "expected_attributions": 13,
   "recording_minutes": 17,
-  "decisions_per_model": 2656,
+  "decisions_per_model": 2608,
   "hardware": "RTX 3060 Ti",
   "default_floor": 0.9,
   "baseline": {
     "name": "Claim similarity",
-    "description": "claim-similarity matcher, per-segment speaker join (the state before, reproduced the same day on draft-v3 candidates)",
+    "description": "claim-similarity matcher, per-segment speaker join (the state before, reproduced on 2026-12-23 on draft-v3 candidates)",
     "hit": 2,
     "partial": 0,
     "miss": 11,
@@ -20,43 +20,43 @@
       "id": "qwen3.5-9b",
       "name": "Qwen3.5-9B",
       "default": true,
-      "decision_minutes": 23,
+      "decision_minutes": 14,
       "floors": [
         {
           "floor": 0.5,
           "hit": 8,
-          "partial": 4,
-          "miss": 1,
+          "partial": 5,
+          "miss": 0,
           "false_attributions": 2,
           "rule_held": true,
-          "proposals": 203
+          "proposals": 179
         },
         {
           "floor": 0.7,
-          "hit": 8,
-          "partial": 4,
+          "hit": 7,
+          "partial": 5,
           "miss": 1,
           "false_attributions": 2,
           "rule_held": true,
-          "proposals": 123
+          "proposals": 118
         },
         {
           "floor": 0.8,
           "hit": 7,
-          "partial": 4,
-          "miss": 2,
+          "partial": 3,
+          "miss": 3,
           "false_attributions": 2,
           "rule_held": true,
-          "proposals": 96
+          "proposals": 90
         },
         {
           "floor": 0.9,
-          "hit": 6,
+          "hit": 7,
           "partial": 3,
-          "miss": 4,
+          "miss": 3,
           "false_attributions": 1,
           "rule_held": true,
-          "proposals": 62
+          "proposals": 63
         },
         {
           "floor": 0.95,
@@ -65,16 +65,16 @@
           "miss": 5,
           "false_attributions": 1,
           "rule_held": true,
-          "proposals": 39
+          "proposals": 40
         },
         {
           "floor": 0.98,
           "hit": 5,
-          "partial": 0,
-          "miss": 8,
+          "partial": 2,
+          "miss": 6,
           "false_attributions": 0,
           "rule_held": true,
-          "proposals": 15
+          "proposals": 17
         },
         {
           "floor": 0.99,
@@ -83,7 +83,7 @@
           "miss": 9,
           "false_attributions": 0,
           "rule_held": true,
-          "proposals": 10
+          "proposals": 9
         }
       ]
     },
@@ -91,46 +91,46 @@
       "id": "qwen3.5-4b",
       "name": "Qwen3.5-4B",
       "default": false,
-      "decision_minutes": 9,
+      "decision_minutes": 12,
       "floors": [
         {
           "floor": 0.5,
-          "hit": 9,
+          "hit": 10,
           "partial": 2,
-          "miss": 2,
-          "false_attributions": 7,
-          "rule_held": false
+          "miss": 1,
+          "false_attributions": 4,
+          "rule_held": true
         },
         {
           "floor": 0.7,
-          "hit": 7,
+          "hit": 8,
           "partial": 3,
-          "miss": 3,
-          "false_attributions": 3,
+          "miss": 2,
+          "false_attributions": 2,
           "rule_held": true
         },
         {
           "floor": 0.8,
-          "hit": 6,
-          "partial": 4,
+          "hit": 5,
+          "partial": 5,
           "miss": 3,
-          "false_attributions": 3,
+          "false_attributions": 2,
           "rule_held": true
         },
         {
           "floor": 0.9,
-          "hit": 6,
-          "partial": 2,
+          "hit": 5,
+          "partial": 3,
           "miss": 5,
-          "false_attributions": 3,
+          "false_attributions": 2,
           "rule_held": true
         },
         {
           "floor": 0.95,
-          "hit": 5,
-          "partial": 0,
+          "hit": 4,
+          "partial": 1,
           "miss": 8,
-          "false_attributions": 2,
+          "false_attributions": 1,
           "rule_held": true
         },
         {
@@ -143,9 +143,9 @@
         },
         {
           "floor": 0.99,
-          "hit": 2,
+          "hit": 1,
           "partial": 0,
-          "miss": 11,
+          "miss": 12,
           "false_attributions": 1,
           "rule_held": true
         }

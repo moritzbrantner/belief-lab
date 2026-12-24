@@ -20,7 +20,7 @@ const tableAfter = (text: string) =>
     );
 
 test("the benchmarks page repeats the scored run in the README", () => {
-  const summary = tableAfter("Run of 2026-12-23");
+  const summary = tableAfter(`Run of ${stanceRun.run}`);
   const sweep = tableAfter("Option-score floor sweep");
   const { baseline, models, default_floor: floor, expected_attributions: expected } = stanceRun;
   type Row = { hit: number; partial: number; miss: number; false_attributions: number };

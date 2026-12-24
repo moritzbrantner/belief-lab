@@ -11,7 +11,17 @@ The producer owns the synthetic source snapshot and independent fixture generato
 this copy is a consumer compatibility input, not a new producer implementation.
 The content is synthetic; the references do not assert real-world source truth.
 
-The real CLI golden case is `fixtures/explain/producer-youtube-corpus`. The native
+`youtube-corpus-export-v2.json` is the same producer fixture after the producer
+moved to schema version 2, copied byte-for-byte at producer commit
+`e1730d0dcd901630f4c29842fab7a2b059cb3f6a` (PR #117; unchanged on producer main
+`778af232c86142ff518722504cfa02e1fce749fb`, 2026-12-23). Its SHA-256 is
+`73c73a229d699309fa4de6ba90af2f83548a579207eb5743153ac3c01671153c`. It names the
+same seven transcript references; six carry a `mediaSpan` and four of those the
+`sceneIds` that cover it. The version-1 copy stays, because version-1 exports
+must keep importing.
+
+The real CLI golden cases are `fixtures/explain/producer-youtube-corpus` and
+`fixtures/explain/producer-youtube-corpus-v2`. The native
 `producer_compatibility` test additionally checks authorization, exact evidence
 and receipt retention in the store, and idempotent re-import. Neither test needs
 a producer checkout, external service, model or network connection.

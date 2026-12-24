@@ -1837,7 +1837,7 @@ dependencies = [
 [[package]]
 name = "moenarch-audio-analysis-core"
 version = "0.2.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=726786582a14cd4c1c2a14dbc53005bd01039633#726786582a14cd4c1c2a14dbc53005bd01039633"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=6a509bb62721d3f18c4776c3c81851ac9cc52417#6a509bb62721d3f18c4776c3c81851ac9cc52417"
 dependencies = [
  "moenarch-audio-contracts",
  "moenarch-math-signal-core",
@@ -1851,7 +1851,7 @@ dependencies = [
 [[package]]
 name = "moenarch-audio-analysis-io"
 version = "0.2.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=726786582a14cd4c1c2a14dbc53005bd01039633#726786582a14cd4c1c2a14dbc53005bd01039633"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=6a509bb62721d3f18c4776c3c81851ac9cc52417#6a509bb62721d3f18c4776c3c81851ac9cc52417"
 dependencies = [
  "hound",
  "moenarch-audio-analysis-core",
@@ -1864,7 +1864,7 @@ dependencies = [
 [[package]]
 name = "moenarch-audio-analysis-recognition"
 version = "0.2.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=726786582a14cd4c1c2a14dbc53005bd01039633#726786582a14cd4c1c2a14dbc53005bd01039633"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=6a509bb62721d3f18c4776c3c81851ac9cc52417#6a509bb62721d3f18c4776c3c81851ac9cc52417"
 dependencies = [
  "moenarch-audio-analysis-core",
  "moenarch-audio-contracts",
@@ -1878,7 +1878,7 @@ dependencies = [
 [[package]]
 name = "moenarch-audio-analysis-speakers"
 version = "0.2.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=726786582a14cd4c1c2a14dbc53005bd01039633#726786582a14cd4c1c2a14dbc53005bd01039633"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=6a509bb62721d3f18c4776c3c81851ac9cc52417#6a509bb62721d3f18c4776c3c81851ac9cc52417"
 dependencies = [
  "hex",
  "moenarch-audio-analysis-core",
@@ -1897,7 +1897,7 @@ dependencies = [
 [[package]]
 name = "moenarch-audio-analysis-transcription"
 version = "0.2.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=726786582a14cd4c1c2a14dbc53005bd01039633#726786582a14cd4c1c2a14dbc53005bd01039633"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=6a509bb62721d3f18c4776c3c81851ac9cc52417#6a509bb62721d3f18c4776c3c81851ac9cc52417"
 dependencies = [
  "candle-core 0.10.2",
  "candle-nn 0.10.2",

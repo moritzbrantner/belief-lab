@@ -15,7 +15,6 @@ use belief_policy::PolicyConfig;
 use belief_store::{BeliefExplanation, InMemoryBeliefStore, Stored, Validity};
 use evidence_interchange::{
     EvidenceAdmission, ValidatedEvidenceBatch, EVIDENCE_INTERCHANGE_SCHEMA,
-    EVIDENCE_INTERCHANGE_VERSION_V1,
 };
 use inference_core::{EvidenceUse, InferenceRequest, JudgmentBasis, TrustedInferenceRule};
 use serde::Serialize;
@@ -366,7 +365,7 @@ pub fn explain(input: &ExplainInput<'_>) -> Result<Report, Box<dyn Error>> {
 
     let admissions = batch.admission(&policy);
     let mut batch_report = BatchReport {
-        schema: format!("{EVIDENCE_INTERCHANGE_SCHEMA}@{EVIDENCE_INTERCHANGE_VERSION_V1}"),
+        schema: format!("{EVIDENCE_INTERCHANGE_SCHEMA}@{}", batch.schema_version()),
         exporter: ExporterReport {
             name: batch.exporter_name().into(),
             revision: batch.exporter_revision().into(),

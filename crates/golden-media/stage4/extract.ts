@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-export const PROPOSITION_API_COMMIT = "613ba4f87d0b1a430e5b78c00130ab78fe40917d";
+export const PROPOSITION_API_COMMIT = "351ee2a4fbe6cef18cfc8ec5816fac3d7eae8235";
 
 const [apiDir, outDir] = process.argv.slice(2);
 if (!apiDir || !outDir) {

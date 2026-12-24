@@ -134,6 +134,7 @@ impl ScoreSemanticsV1 {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct ValidatedEvidenceBatch {
+    schema_version: u32,
     exporter_name: String,
     exporter_revision: String,
     revision: String,
@@ -145,6 +146,11 @@ impl ValidatedEvidenceBatch {
         let batch = serde_json::from_str::<EvidenceBatchV1>(json)
             .map_err(|error| InterchangeError::InvalidJson(error.to_string()))?;
         validate_batch(batch)
+    }
+
+    /// The `schemaVersion` the exporter declared (1 or 2).
+    pub fn schema_version(&self) -> u32 {
+        self.schema_version
     }
 
     pub fn exporter_name(&self) -> &str {
@@ -446,6 +452,7 @@ fn validate_batch(batch: EvidenceBatchV1) -> Result<ValidatedEvidenceBatch, Inte
     }
 
     Ok(ValidatedEvidenceBatch {
+        schema_version: version,
         exporter_name,
         exporter_revision,
         revision,
@@ -882,6 +889,13 @@ mod tests {
     #[test]
     fn version_two_keeps_the_media_span_and_covering_scenes() {
         let batch = ValidatedEvidenceBatch::parse_json(&with_media(2, SPAN)).unwrap();
+        assert_eq!(batch.schema_version(), 2);
+        assert_eq!(
+            ValidatedEvidenceBatch::parse_json(&base_json(transcript_record()))
+                .unwrap()
+                .schema_version(),
+            1
+        );
         let media = batch.evidence()[0].media.as_ref().unwrap();
         assert_eq!(media.span().start().pts(), 1500);
         assert_eq!(media.span().end().timebase(), (1, 1000));

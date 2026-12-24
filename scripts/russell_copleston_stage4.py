@@ -30,7 +30,7 @@ CASE = "russell-copleston-1948"
 GOLDEN = Path("fixtures/golden") / CASE / "expected-beliefs.json"
 OUTPUT = Path(".local/golden") / CASE
 BASELINE = "claim-similarity"
-API_COMMIT = "613ba4f87d0b1a430e5b78c00130ab78fe40917d"
+API_COMMIT = "351ee2a4fbe6cef18cfc8ec5816fac3d7eae8235"
 API_URL = "https://github.com/moritzbrantner/proposition-api.git"
 LLAMA_MODEL_SHA256 = "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785"
 
