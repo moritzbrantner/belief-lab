@@ -44,12 +44,12 @@ export const addresses: Record<string, Shown> = {
   "/benchmarks/": {
     heading: benchmarks,
     pressed: "Qwen3.5-9B",
-    texts: [[attribution, "found 6 of 13 attributions"]],
+    texts: [[attribution, "found 7 of 13 attributions"]],
   },
   "/benchmarks/?model=qwen3.5-4b": {
     heading: benchmarks,
     pressed: "Qwen3.5-4B",
-    texts: [[attribution, "made 3 false"]],
+    texts: [[attribution, "made 2 false"]],
   },
 };
 const translated = (address: string) => path(address) === "/" || path(address) === "/local/";
