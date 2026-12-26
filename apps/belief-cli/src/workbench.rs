@@ -299,7 +299,7 @@ fn site_asset(session: &Session, path: &str) -> Response {
         String::new()
     };
     let policy = format!(
-        "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'{scripts}; \
+        "default-src 'self'; img-src 'self' data:; script-src 'self' 'wasm-unsafe-eval'{scripts}; \
          style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; \
          base-uri 'none'; form-action 'none'"
     );
