@@ -12,6 +12,8 @@ const report = async (page: Page) =>
 const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
 const field = (page: Page, name: string) => page.getByLabel(name, { exact: true });
 
+const developers = (page: Page) => page.getByText("For developers: edit the input files");
+
 test("the first example ends in a belief that can be traced and downloaded", async ({ page }) => {
   await page.goto("./");
   const status = page.getByRole("status");
@@ -24,6 +26,7 @@ test("the first example ends in a belief that can be traced and downloaded", asy
     "sha256:demo-source-v1",
   );
 
+  await developers(page).click();
   const file = await downloaded(page, button(page, "Download report"));
   expect(file.name).toBe("belief-report.json");
   expect(JSON.parse(file.text)).toEqual(shown);
@@ -57,6 +60,7 @@ test("a broken setting or file is refused and can be corrected", async ({ page }
   const settings = field(page, "Additional BELIEF_* settings (JSON object)");
   const analyze = button(page, "Analyze evidence");
   await expect(status).toHaveText("Analysis complete.");
+  await developers(page).click();
 
   await settings.fill('{"BELIEF_UNKNOWN":"true"}');
   await analyze.click();
@@ -73,26 +77,94 @@ test("a broken setting or file is refused and can be corrected", async ({ page }
   await expect(page.locator("#report")).toBeEmpty();
   await analyze.click();
   await expect(status).toHaveText("Input rejected");
-  await field(page, "Evidence JSON: File").setInputFiles(
+  await field(page, "Open an evidence file").setInputFiles(
     `${fixtures}/correlated-evidence/evidence.json`,
   );
-  await field(page, "Judgment script JSON (optional): File").setInputFiles(
+  await field(page, "Open a judgment file").setInputFiles(
     `${fixtures}/correlated-evidence/judgments.json`,
   );
   await expect(field(page, "Evidence JSON")).toHaveValue(/^\{\s/);
   await expect(field(page, "Judgment script JSON (optional)")).toHaveValue(
     readFileSync(`${fixtures}/correlated-evidence/judgments.json`, "utf8"),
   );
-  await expect(status).toHaveText("Ready to analyze.");
+  await expect(status).toHaveText("The input has changed. Analyze it to see the result.");
   await analyze.click();
   await expect(status).toHaveText("Analysis complete.");
-  await expect(page.getByRole("region", { name: "Beliefs" })).toContainText("ignored_correlated");
+  await expect(page.getByRole("region", { name: "Beliefs" })).toContainText(
+    "Not counted: a stronger judgment",
+  );
 
-  await field(page, "Policy profile").selectOption("observe_only");
-  await analyze.click();
-  await expect(page.getByRole("region", { name: "Beliefs" })).toContainText("No belief");
-  await button(page, "Load example").click();
+  await page.getByRole("radio", { name: "Observe only" }).click();
+  await expect(page.getByRole("region", { name: "Beliefs" })).toContainText("Not tried");
+  await button(page, "Reset to the example").click();
   await expect(page.getByRole("region", { name: "Beliefs" })).toContainText("0.95");
+});
+
+test("switching evidence or the policy changes the result at once", async ({ page }) => {
+  await page.goto("./?example=multimodal-gates");
+  const beliefs = page.getByRole("region", { name: "Beliefs" });
+  const evidence = page.getByRole("region", { name: "Evidence" });
+  await expect(evidence).toContainText("The policy rejected 2 of 4 records.");
+  await expect(beliefs).not.toContainText("Belief derived");
+
+  // Nothing about the rejected faces and voices is left, so the rest can be judged.
+  await button(page, "Continue without the rejected evidence").click();
+  await expect(evidence.getByRole("switch", { name: "Use Face reference" })).not.toBeChecked();
+  await expect(beliefs).toContainText("Not asked");
+  await expect(beliefs).toContainText("This would combine 2 separate sources");
+
+  await page.getByRole("radio", { name: "Text, face and voice research" }).click();
+  await page.getByRole("switch", { name: "Combine sources" }).click();
+  await expect(beliefs).toContainText("Belief derived");
+  await beliefs.getByRole("button", { name: "Transcript 2" }).click();
+  await expect(evidence.getByRole("article").filter({ hasText: "Transcript 2" })).toBeFocused();
+  await evidence.getByRole("switch", { name: "Use Transcript 2" }).click();
+  await expect(beliefs).toContainText("Every judgment about this");
+});
+
+test("sensitive conclusions stay refused under every policy and switch", async ({ page }) => {
+  await page.goto("./?example=sensitive-and-identity");
+  const beliefs = page.getByRole("region", { name: "Beliefs" });
+  const refused = async () => {
+    await expect(beliefs.getByText("Refused", { exact: true })).toHaveCount(2);
+    await expect(beliefs.getByText("no setting can switch it on")).toHaveCount(2);
+  };
+  await refused();
+  for (const policy of ["Text research", "Text, face and voice research"]) {
+    await page.getByRole("radio", { name: policy, exact: true }).click();
+    await refused();
+  }
+  for (const gate of ["Accept face", "Combine sources", "Link people"]) {
+    await page.getByRole("switch", { name: gate }).click();
+    await refused();
+  }
+});
+
+test("a rejected file leads to the line that is wrong", async ({ page }) => {
+  await page.goto("./?example=rejected-input&run=judgments_missing_evidence");
+  await page
+    .getByRole("button", { name: /^Show line/ })
+    .first()
+    .click();
+  const judgments = field(page, "Judgment script JSON (optional)");
+  await expect(judgments).toBeFocused();
+  const selected = await judgments.evaluate((element: HTMLTextAreaElement) =>
+    element.value.slice(element.selectionStart, element.selectionEnd),
+  );
+  expect(selected).toContain('"evidence:missing:1"');
+});
+
+test("a pipeline that did not load can be tried again", async ({ page }) => {
+  let failed = false;
+  await page.route("**/*.wasm", (route) => {
+    if (failed) return route.continue();
+    failed = true;
+    return route.fulfill({ status: 200, contentType: "application/wasm", body: "broken" });
+  });
+  await page.goto("./");
+  await expect(page.getByRole("status")).toContainText("The lab could not load.");
+  await button(page, "Try again").click();
+  await expect(page.getByRole("status")).toHaveText("Analysis complete.");
 });
 
 test("two files opened at once are both used", async ({ page }) => {
@@ -107,10 +179,8 @@ test("two files opened at once are both used", async ({ page }) => {
   await page.goto("./");
   await expect(page.getByRole("status")).toHaveText("Analysis complete.");
   const folder = `${fixtures}/correlated-evidence`;
-  await field(page, "Evidence JSON: File").setInputFiles(`${folder}/evidence.json`);
-  await field(page, "Judgment script JSON (optional): File").setInputFiles(
-    `${folder}/judgments.json`,
-  );
+  await field(page, "Open an evidence file").setInputFiles(`${folder}/evidence.json`);
+  await field(page, "Open a judgment file").setInputFiles(`${folder}/judgments.json`);
   for (const [name, file] of [
     ["Evidence JSON", "evidence.json"],
     ["Judgment script JSON (optional)", "judgments.json"],
@@ -132,7 +202,7 @@ test("a result saved by the command line can be opened", async ({ page }) => {
 test("the language stays when moving between the translated pages", async ({ page }) => {
   await page.goto("./");
   await field(page, "Language").selectOption("es");
-  await expect(button(page, "Analizar evidencia")).toBeVisible();
+  await expect(button(page, "Volver al ejemplo")).toBeVisible();
   await page.getByRole("link", { name: "Abrir la página de modelos locales" }).click();
   await expect(button(page, "Ejecutar análisis")).toBeDisabled();
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
@@ -146,6 +216,7 @@ test("without a session the local page prepares a request but cannot run it", as
   await expect(status).toContainText("Open the full session URL");
   await expect(button(page, "Run analysis")).toBeDisabled();
   await field(page, "Model").selectOption("desktop");
+  await page.getByText("For developers: edit the request").click();
   await expect(field(page, "Decision request JSON")).toHaveValue(/"tier": "desktop"/);
   await field(page, "Decision request JSON").fill("{}");
   await expect(status).toContainText("belief_semantic_request@1");
@@ -192,6 +263,6 @@ test("charts are drawn and agree with their tables", async ({ page }) => {
   await expect(largest).toHaveCount(2);
   for (const row of await largest.all()) {
     const cells = await row.getByRole("cell").allInnerTexts();
-    await expect(bytes.locator("figcaption")).toContainText(cells[4]!);
+    await expect(bytes.locator("figcaption")).toContainText(cells[3]!);
   }
 });

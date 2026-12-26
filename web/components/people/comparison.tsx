@@ -30,6 +30,9 @@ export function Comparison(props: {
       title={entry.proposition.text}
       description={<>Scope: {entry.proposition.scope}</>}
     >
+      <p className="text-sm text-muted-foreground">
+        “P” is the statement above. “Not-P” is its opposite.
+      </p>
       {entry.context_review.map((id) => (
         <p key={id}>
           Possible context mismatch under review:{" "}

@@ -19,8 +19,8 @@ export function People() {
     <PageContent>
       <Heading
         title="Who believes what?"
-        description="Compare source-backed positions that people express or are reported to hold. This does not decide whether the proposition is true."
-      ></Heading>
+        description="Compare what people say, or are reported to say, about one statement, with the passage each position comes from. This does not decide whether the statement is true."
+      />
       <Investigations lab={lab} />
       {view && proposition ? (
         <Comparison
@@ -72,6 +72,10 @@ function Investigations({ lab }: { lab: InvestigationLab }) {
           ])}
         />
       </div>
+      <p className="max-w-prose text-sm text-muted-foreground">
+        The first visit opens an example with two invented people and hand-written scores. No AI
+        model runs on this page. {lab.storageLabel}
+      </p>
       <Details summary="Manage investigations">
         <div className="grid items-end gap-4 md:grid-cols-2">
           <TextField label="New investigation name" value={name} onValue={setName} />
@@ -107,8 +111,8 @@ function Investigations({ lab }: { lab: InvestigationLab }) {
           </div>
         </div>
         <p className="text-sm text-muted-foreground">
-          {lab.storageLabel} A project file holds the evidence references and the full annotation
-          history, not the original source files.
+          A project file holds the evidence references and the full annotation history, not the
+          original source files.
         </p>
       </Details>
     </Panel>

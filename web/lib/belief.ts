@@ -6,7 +6,11 @@ let ready: Promise<unknown> | undefined;
 
 /** Loads the Rust pipeline once. It owns every policy, inference and attribution rule. */
 export function loadBelief() {
-  ready ??= init();
+  ready ??= init().catch((error: unknown) => {
+    // A lost connection must not decide the rest of the visit.
+    ready = undefined;
+    throw error;
+  });
   return ready;
 }
 
@@ -15,22 +19,30 @@ type Score = { value: number; semantics: string };
 
 export type ExplainReport = {
   outcome: "explained" | "input_rejected";
-  rejection: { reason: string } | null;
+  rejection: { stage: string; reason: string } | null;
   batch: {
     evidence: {
       id: string;
       class: string;
+      subject: string | null;
       admission: { admitted: boolean; rejection_reasons: string[] };
     }[];
     import: { reason: string | null };
   } | null;
   inferences: {
     id: string;
-    proposition: { subject: string; predicate: string; object: unknown };
-    status: string;
+    class: string;
+    proposition: { subject: string; predicate: string; object: string };
+    status: "derived" | "refused" | "not_run" | "no_belief";
     reason: string | null;
     belief: Score | null;
-    judgments: { id: string; outcome: string; confidence: Score; selection: string | null }[];
+    judgments: {
+      id: string;
+      outcome: "supports" | "contradicts" | "unknown";
+      confidence: Score;
+      evidence: { evidence: string; purpose: string }[];
+      selection: "selected" | "ignored_correlated" | "ignored_unknown" | null;
+    }[];
     provenance: unknown;
   }[];
 };

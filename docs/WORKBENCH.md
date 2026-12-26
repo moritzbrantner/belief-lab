@@ -2,6 +2,8 @@
 
 The [GitHub Pages workbench](https://moritzbrantner.github.io/belief-lab/) loads downloadable evidence and judgment JSON, runs the actual Rust explanation pipeline through WebAssembly, and shows admission decisions, beliefs, correlated judgments, and provenance. Files are processed in the browser and are not uploaded. The example selector supports shareable `?example=correlated-evidence` URLs.
 
+Choosing another policy, or switching off a piece of evidence, runs the pipeline again at once. Evidence that is switched off leaves the request together with the records derived from it and every judgment made from it; Rust then decides about the remaining file as about any other. The JSON files, their upload and download, and the structured report are under **For developers: edit the input files**. `web/lib/words.ts` holds the page's words for policies, evidence classes and the reasons Rust reports; a unit test requires them for every committed example.
+
 Examples are deliberately scripted: their scores are not live model predictions. The local `workbench` and `decide` commands execute real models; Pages offers its request file and accepts the saved result for inspection. Raw audio/video extraction remains the producer repositories' responsibility. Upload evidence-interchange JSON, not arbitrary media.
 
 ## Run models interactively

@@ -50,6 +50,7 @@ test("the local page runs a request, shows a refusal and accepts a file", async 
   const file = await downloaded(page, button(page, "Download result"));
   expect(JSON.parse(file.text)).toEqual(answer);
 
+  await page.getByText("For developers: edit the request").click();
   const request = JSON.parse(await field(page, "Decision request JSON").inputValue());
   request.policy.BELIEF_POLICY_PROFILE = "observe_only";
   await field(page, "Decision request JSON").fill(JSON.stringify(request));

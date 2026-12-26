@@ -4,10 +4,11 @@ import { Field, FieldLabel } from "@moritzbrantner/ui/components/stable/field";
 import { Input } from "@moritzbrantner/ui/components/stable/input";
 import {
   NativeSelect,
+  NativeSelectOptGroup,
   NativeSelectOption,
 } from "@moritzbrantner/ui/components/stable/native-select";
 import { Textarea } from "@moritzbrantner/ui/components/stable/textarea";
-import { type ComponentProps, type ReactNode, useId } from "react";
+import { type ComponentProps, type ReactNode, type Ref, useId } from "react";
 
 type Labelled = { label: string; className?: string };
 type Text = Labelled & { value: string; onValue(value: string): void };
@@ -28,14 +29,25 @@ function Labelled({
 
 export type Option = readonly [value: string, label: string];
 
+const choices = (options: readonly Option[]) =>
+  options.map(([option, text]) => (
+    <NativeSelectOption key={option} value={option}>
+      {text}
+    </NativeSelectOption>
+  ));
+
 export function SelectField({
   label,
   className,
   value,
   onValue,
   options,
+  groups = [],
   ...rest
-}: Text & { options: readonly Option[] } & Omit<ComponentProps<"select">, "size">) {
+}: Text & {
+  options: readonly Option[];
+  groups?: readonly (readonly [label: string, options: readonly Option[]])[];
+} & Omit<ComponentProps<"select">, "size">) {
   const id = useId();
   return (
     <Labelled {...{ label, className, id }}>
@@ -46,10 +58,11 @@ export function SelectField({
         value={value}
         onChange={(event) => onValue(event.currentTarget.value)}
       >
-        {options.map(([option, text]) => (
-          <NativeSelectOption key={option} value={option}>
-            {text}
-          </NativeSelectOption>
+        {choices(options)}
+        {groups.map(([group, members]) => (
+          <NativeSelectOptGroup key={group} label={group}>
+            {choices(members)}
+          </NativeSelectOptGroup>
         ))}
       </NativeSelect>
     </Labelled>
@@ -137,7 +150,7 @@ export function JsonField(props: Text & ComponentProps<"textarea">) {
     <AreaField
       rows={12}
       {...props}
-      className="[&_textarea]:max-h-96 [&_textarea]:font-mono [&_textarea]:text-xs"
+      className="[&_textarea]:field-sizing-fixed [&_textarea]:max-h-96 [&_textarea]:font-mono [&_textarea]:text-xs"
     />
   );
 }
@@ -149,6 +162,7 @@ export function FileField({ label, className, onFile }: Labelled & { onFile(file
       <Input
         id={id}
         type="file"
+        className="pointer-coarse:h-10"
         accept=".json,application/json"
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
@@ -161,10 +175,15 @@ export function FileField({ label, className, onFile }: Labelled & { onFile(file
 }
 
 /** Extra detail that stays closed until someone wants it. */
-export function Details(props: { summary: ReactNode; children: ReactNode; open?: boolean }) {
+export function Details(props: {
+  summary: ReactNode;
+  children: ReactNode;
+  open?: boolean;
+  ref?: Ref<HTMLDetailsElement>;
+}) {
   return (
-    <details open={props.open} className="min-w-0">
-      <summary className="cursor-pointer py-1 font-medium">{props.summary}</summary>
+    <details ref={props.ref} open={props.open} className="min-w-0">
+      <summary className="cursor-pointer py-2.5 font-medium">{props.summary}</summary>
       <div className="grid min-w-0 gap-3 pt-2">{props.children}</div>
     </details>
   );
