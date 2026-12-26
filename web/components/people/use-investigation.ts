@@ -159,7 +159,11 @@ export function useInvestigation() {
     if (started.current) return;
     started.current = true;
     void guard(async () => {
-      await loadBelief();
+      await loadBelief().catch((error: unknown) => {
+        throw new Error(
+          `The page could not load. Check your connection and reload it. (${messageOf(error)})`,
+        );
+      });
       setUsable(true);
       storage.current = openStorage(sessionToken());
       setStorageLabel(storage.current.label);
