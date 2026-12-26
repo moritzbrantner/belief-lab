@@ -17,6 +17,9 @@ import { Heading, Panel } from "./panel";
 type Request = {
   schema?: string;
   schemaVersion?: number;
+  state?: string;
+  question?: string;
+  options?: { id: string; description: string }[];
   provider?: { kind?: string; tier?: string; scores?: Record<string, number> };
 };
 type Result =
@@ -43,6 +46,8 @@ type Message = { key: LocalText; detail?: string };
 
 const scripted = { supports: 0.9, contradicts: 0.05, unknown: 0.05 };
 const example = "examples/decisions/preference.json";
+const guide =
+  "https://github.com/moritzbrantner/belief-lab/blob/main/docs/WORKBENCH.md#run-models-interactively";
 
 export function LocalModel() {
   const language = useLanguage();
@@ -116,19 +121,16 @@ export function LocalModel() {
 
   // Without a session a valid request cannot run, so the page says how to get one.
   const shown: Message = !token && message.key === "ready" ? { key: "disconnected" } : message;
-  const failed = shown.key === "failed" || shown.key === "disconnected";
+  const failed = shown.key === "failed";
   return (
     <PageContent>
       <Heading title={t("title")} description={t("intro")}>
         <LanguageSelect language={language} label={t("language")} />
       </Heading>
+      {token ? null : <Needs t={t} />}
       <SectionGrid columns="two">
-        <Panel
-          name={t("requestTitle")}
-          title={t("requestTitle")}
-          description={token ? undefined : t("startHere")}
-        >
-          {token ? null : <Json value={"scripts/build-pages.sh\ncargo run -- workbench"} />}
+        <Panel name={t("requestTitle")} title={t("requestTitle")}>
+          <Question t={t} text={text} />
           <fieldset disabled={busy} className="grid min-w-0 gap-4">
             <SelectField
               label={t("model")}
@@ -143,10 +145,10 @@ export function LocalModel() {
               ]}
             />
             <div className="flex flex-wrap items-center gap-3">
-              <Button disabled={!token || busy} onClick={() => void run()}>
+              <Button className="min-h-10" disabled={!token || busy} onClick={() => void run()}>
                 {t("run")}
               </Button>
-              <Button variant="outline" onClick={() => void loadExample()}>
+              <Button variant="outline" className="min-h-10" onClick={() => void loadExample()}>
                 {t("load")}
               </Button>
             </div>
@@ -154,24 +156,26 @@ export function LocalModel() {
               {t(shown.key)}
               {shown.detail ? `: ${shown.detail}` : ""}
             </Status>
-            <JsonField label={t("requestJson")} rows={18} value={text} onValue={show} />
-            <FileField
-              label={t("file")}
-              onFile={(file) =>
-                file.size > mebibyte
-                  ? setMessage({ key: "failed", detail: t("tooLarge") })
-                  : void file.text().then(show)
-              }
-            />
+            <Details summary={t("developers")}>
+              <p className="text-sm text-muted-foreground">{t("requestHelp")}</p>
+              <JsonField label={t("requestJson")} rows={18} value={text} onValue={show} />
+              <FileField
+                label={t("file")}
+                onFile={(file) =>
+                  file.size > mebibyte
+                    ? setMessage({ key: "failed", detail: t("tooLarge") })
+                    : void file.text().then(show)
+                }
+              />
+            </Details>
           </fieldset>
-          <p className="text-sm text-muted-foreground">{t("requestHelp")}</p>
           <p className="text-sm text-muted-foreground">{t("downloadHelp")}</p>
         </Panel>
         <Panel name={t("resultTitle")} title={t("resultTitle")}>
           {result ? <Decision result={result} language={language} /> : <p>{t("noResult")}</p>}
           <Button
             variant="outline"
-            className="justify-self-start"
+            className="min-h-10 justify-self-start"
             disabled={!result}
             onClick={() => result && download("belief-result.json", pretty(result))}
           >
@@ -187,14 +191,60 @@ export function LocalModel() {
   );
 }
 
+/** What it takes to run a model, before anyone starts anything. */
+function Needs({ t }: { t(key: LocalText): string }) {
+  return (
+    <Panel name={t("needsTitle")} title={t("needsTitle")} description={t("startHere")}>
+      <Json value={"scripts/build-pages.sh\ncargo run -- workbench"} />
+      <ul className="grid max-w-prose list-disc gap-1 pl-5">
+        <li>{t("needSoftware")}</li>
+        <li>{t("needDisk")}</li>
+        <li>{t("needPrivacy")}</li>
+        <li>{t("needNothing")}</li>
+      </ul>
+      <a className="inline-flex min-h-10 items-center justify-self-start underline" href={guide}>
+        {t("guide")}
+      </a>
+    </Panel>
+  );
+}
+
+/** The request as a person would read it. While the text is not a request, nothing is shown. */
+function Question({ t, text }: { t(key: LocalText): string; text: string }) {
+  const { state, question, options } = parse(text);
+  if (!state || !question || !Array.isArray(options)) return null;
+  return (
+    <dl className="grid gap-3 wrap-anywhere">
+      <div>
+        <dt className="text-sm font-medium">{t("reads")}</dt>
+        <dd className="border-l-2 pl-3 whitespace-pre-wrap">{state}</dd>
+      </div>
+      <div>
+        <dt className="text-sm font-medium">{t("asked")}</dt>
+        <dd>{question}</dd>
+      </div>
+      <div>
+        <dt className="text-sm font-medium">{t("answers")}</dt>
+        {options.map(({ id, description }) => (
+          <dd key={id}>{description}</dd>
+        ))}
+      </div>
+    </dl>
+  );
+}
+
+function parse(text: string): Request {
+  try {
+    return (JSON.parse(text) as Request | null) ?? {};
+  } catch {
+    return {};
+  }
+}
+
 /** The model a request names, or an empty choice while the text is not a request. */
 function modelOf(text: string) {
-  try {
-    const { provider } = JSON.parse(text) as Request;
-    return provider?.kind === "fixture" ? "fixture" : (provider?.tier ?? "");
-  } catch {
-    return "";
-  }
+  const { provider } = parse(text);
+  return provider?.kind === "fixture" ? "fixture" : (provider?.tier ?? "");
 }
 
 function Decision({ result, language }: { result: Result; language: Language }) {
