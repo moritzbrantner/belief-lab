@@ -40,7 +40,7 @@ export function SiteFrame({ children }: { children: ReactNode }) {
         {
           label: "tables",
           href: "https://github.com/moritzbrantner/tables",
-          description: "The tables of evidence, judgments and benchmarks.",
+          description: "The tables of model answers and benchmarks.",
         },
         {
           label: "charts",

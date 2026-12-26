@@ -1,14 +1,26 @@
 import type { Page } from "@playwright/test";
 import { transition } from "xstate";
 
-import { type Event, type State, addressOf, addresses, machine } from "../journeys/model";
+import { type Event, type State, addressOf, addresses, machine, observed } from "../journeys/model";
 import { name, planJourneys, start } from "../journeys/plan";
 import { expect, savedInBrowser, test } from "./lab";
 
 const { journeys } = planJourneys();
 const labels = {
-  en: { example: "Example", preset: "Policy preset", language: "Language" },
-  de: { example: "Beispiel", preset: "Richtlinienvorgabe", language: "Sprache" },
+  en: {
+    example: "Example",
+    preset: "Variant of the example",
+    language: "Language",
+    policy: "Observe only",
+    reset: "Reset to the example",
+  },
+  de: {
+    example: "Beispiel",
+    preset: "Variante des Beispiels",
+    language: "Sprache",
+    policy: "Nur beobachten",
+    reset: "Auf das Beispiel zurücksetzen",
+  },
 };
 
 async function act(page: Page, event: Event, state: State) {
@@ -21,11 +33,17 @@ async function act(page: Page, event: Event, state: State) {
       return page.getByRole("link", { name: event.link, exact: true }).first().click();
     }
     case "EXAMPLE":
-      return main.getByRole("combobox", { name: text.example }).selectOption(event.value);
+      return main
+        .getByRole("combobox", { name: text.example, exact: true })
+        .selectOption(event.value);
     case "PRESET":
       return main.getByRole("combobox", { name: text.preset }).selectOption(event.value);
     case "MODEL":
       return main.getByRole("button", { name: event.button, exact: true }).click();
+    case "POLICY":
+      return main.getByRole("radio", { name: text.policy }).click();
+    case "RESET":
+      return main.getByRole("button", { name: text.reset }).click();
     case "LANGUAGE":
       return main.getByRole("combobox", { name: text.language }).selectOption(event.value);
     case "BACK":
@@ -47,7 +65,7 @@ async function act(page: Page, event: Event, state: State) {
 async function expectState(page: Page, state: State) {
   const { language, propositions } = state.context;
   const address = addressOf(state);
-  const shown = addresses[address]!;
+  const shown = state.context.observing ? observed : addresses[address]!;
   await expect(page).toHaveURL((url) => url.pathname + url.search === `/belief-lab${address}`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(shown.heading[language]);
   if (shown.pressed) {
@@ -55,7 +73,7 @@ async function expectState(page: Page, state: State) {
   }
   for (const [region, text] of shown.texts ?? []) {
     await expect(page.getByRole("region", { name: region[language], exact: true })).toContainText(
-      text,
+      typeof text === "string" ? text : text[language],
     );
   }
   if (address === "/people/") {

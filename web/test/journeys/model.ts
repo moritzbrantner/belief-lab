@@ -9,7 +9,7 @@ type Language = "en" | "de";
 type Shown = {
   /** The page translates its heading and controls. */
   heading: Record<Language, string>;
-  texts?: [region: Record<Language, string>, text: string][];
+  texts?: [region: Record<Language, string>, text: string | Record<Language, string>][];
   pressed?: string;
 };
 const plain = (heading: string) => ({ en: heading, de: heading });
@@ -25,7 +25,12 @@ export const addresses: Record<string, Shown> = {
   "/": { heading: evidence, texts: [[beliefs, "prefers_customization true"]] },
   "/?example=correlated-evidence": {
     heading: evidence,
-    texts: [[beliefs, "ignored_correlated"]],
+    texts: [
+      [
+        beliefs,
+        { en: "Not counted: a stronger judgment", de: "Nicht gezählt: Ein stärkeres Urteil" },
+      ],
+    ],
   },
   "/?example=observe-only": {
     heading: evidence,
@@ -52,6 +57,14 @@ export const addresses: Record<string, Shown> = {
     texts: [[attribution, "made 2 false"]],
   },
 };
+/** What the first example shows once its policy is "Observe only". */
+export const observed: Shown = {
+  heading: evidence,
+  texts: [
+    [records, { en: "The policy rejected 1 of 1", de: "Die Richtlinie hat 1 von 1" }],
+    [beliefs, { en: "Not tried", de: "Nicht versucht" }],
+  ],
+};
 const translated = (address: string) => path(address) === "/" || path(address) === "/local/";
 
 export type Event =
@@ -59,6 +72,7 @@ export type Event =
   | { type: "EXAMPLE"; value: string; to: string }
   | { type: "PRESET"; value: string; to: string }
   | { type: "MODEL"; button: string; to: string }
+  | { type: "POLICY" | "RESET" }
   | { type: "LANGUAGE"; value: Language }
   | { type: "BACK" | "FORWARD" | "RELOAD" }
   | { type: "ADD PROPOSITION" };
@@ -78,6 +92,8 @@ export const events: Event[] = [
   },
   { type: "MODEL", button: "Qwen3.5-9B", to: "/benchmarks/" },
   { type: "MODEL", button: "Qwen3.5-4B", to: "/benchmarks/?model=qwen3.5-4b" },
+  { type: "POLICY" },
+  { type: "RESET" },
   { type: "LANGUAGE", value: "de" },
   { type: "LANGUAGE", value: "en" },
   { type: "BACK" },
@@ -89,15 +105,24 @@ export const events: Event[] = [
 /** Longest history the model follows. Three let every page be left and entered again. */
 const depth = 3;
 
-/** The language and the saved investigation outlive a page. The rest is in the address. */
-type Context = { history: string[]; at: number; language: Language; propositions: 1 | 2 };
+/**
+ * The language and the saved investigation outlive a page. Watching the first example under
+ * "Observe only" ends with it. The rest is in the address.
+ */
+type Context = {
+  history: string[];
+  at: number;
+  language: Language;
+  propositions: 1 | 2;
+  observing: boolean;
+};
 const address = ({ history, at }: Context) => history[at]!;
 const path = (to: string) => to.split("?")[0]!;
 
 function visit(context: Context, to: string): Context {
   if (to === address(context)) return context;
   const history = [...context.history.slice(0, context.at + 1), to];
-  return { ...context, history, at: history.length - 1 };
+  return { ...context, history, at: history.length - 1, observing: false };
 }
 
 const site = setup({ types: { context: {} as Context, events: {} as Event } });
@@ -109,7 +134,7 @@ const fits = (context: Context, event: Event) =>
 const visitTarget = move((context, event) => visit(context, to(event)));
 
 export const machine = site.createMachine({
-  context: { history: ["/"], at: 0, language: "en", propositions: 1 },
+  context: { history: ["/"], at: 0, language: "en", propositions: 1, observing: false },
   on: {
     OPEN: { guard: ({ context, event }) => fits(context, event), actions: visitTarget },
     EXAMPLE: {
@@ -129,6 +154,14 @@ export const machine = site.createMachine({
         path(address(context)) === "/benchmarks/" && fits(context, event),
       actions: visitTarget,
     },
+    POLICY: {
+      guard: ({ context }) => address(context) === "/" && !context.observing,
+      actions: move((context) => ({ ...context, observing: true })),
+    },
+    RESET: {
+      guard: ({ context }) => context.observing,
+      actions: move((context) => ({ ...context, observing: false })),
+    },
     LANGUAGE: {
       guard: ({ context, event }) =>
         translated(address(context)) && context.language !== event.value,
@@ -138,13 +171,13 @@ export const machine = site.createMachine({
     },
     BACK: {
       guard: ({ context }) => context.at > 0,
-      actions: move((context) => ({ ...context, at: context.at - 1 })),
+      actions: move((context) => ({ ...context, at: context.at - 1, observing: false })),
     },
     FORWARD: {
       guard: ({ context }) => context.at + 1 < context.history.length,
-      actions: move((context) => ({ ...context, at: context.at + 1 })),
+      actions: move((context) => ({ ...context, at: context.at + 1, observing: false })),
     },
-    RELOAD: { actions: move((context) => ({ ...context })) },
+    RELOAD: { actions: move((context) => ({ ...context, observing: false })) },
     "ADD PROPOSITION": {
       guard: ({ context }) => address(context) === "/people/" && context.propositions === 1,
       actions: move((context) => ({ ...context, propositions: 2 })),
@@ -159,5 +192,6 @@ export const addressOf = (state: State) => address(state.context);
 export function screenOf(state: State) {
   const shown = addressOf(state);
   if (shown === "/people/") return `${shown} with ${state.context.propositions}`;
-  return translated(shown) ? `${shown} in ${state.context.language}` : shown;
+  const observing = state.context.observing ? ", observing" : "";
+  return translated(shown) ? `${shown} in ${state.context.language}${observing}` : shown;
 }
