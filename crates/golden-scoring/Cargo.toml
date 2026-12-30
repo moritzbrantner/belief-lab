@@ -7,5 +7,5 @@ edition.workspace = true
 belief-cli = { path = "../../apps/belief-cli" }
 belief-policy = { path = "../belief-policy" }
 serde = { version = "=1.0.230", features = ["derive"] }
-serde_json = "=1.0.157"
+serde_json = "=1.0.158"
 sha2 = "=0.11.3"
