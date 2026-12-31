@@ -1878,7 +1878,7 @@ dependencies = [
 [[package]]
 name = "moenarch-audio-analysis-core"
 version = "0.2.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=6a509bb62721d3f18c4776c3c81851ac9cc52417#6a509bb62721d3f18c4776c3c81851ac9cc52417"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=19c2358cca14d118ab3a762ae3a03ffdc9bf9501#19c2358cca14d118ab3a762ae3a03ffdc9bf9501"
 dependencies = [
  "moenarch-audio-contracts",
  "moenarch-math-signal-core",
@@ -1892,7 +1892,7 @@ dependencies = [
 [[package]]
 name = "moenarch-audio-analysis-io"
 version = "0.2.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=6a509bb62721d3f18c4776c3c81851ac9cc52417#6a509bb62721d3f18c4776c3c81851ac9cc52417"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=19c2358cca14d118ab3a762ae3a03ffdc9bf9501#19c2358cca14d118ab3a762ae3a03ffdc9bf9501"
 dependencies = [
  "hound",
  "moenarch-audio-analysis-core",
@@ -1905,7 +1905,7 @@ dependencies = [
 [[package]]
 name = "moenarch-audio-analysis-recognition"
 version = "0.2.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=6a509bb62721d3f18c4776c3c81851ac9cc52417#6a509bb62721d3f18c4776c3c81851ac9cc52417"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=19c2358cca14d118ab3a762ae3a03ffdc9bf9501#19c2358cca14d118ab3a762ae3a03ffdc9bf9501"
 dependencies = [
  "moenarch-audio-analysis-core",
  "moenarch-audio-contracts",
@@ -1919,7 +1919,7 @@ dependencies = [
 [[package]]
 name = "moenarch-audio-analysis-speakers"
 version = "0.2.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=6a509bb62721d3f18c4776c3c81851ac9cc52417#6a509bb62721d3f18c4776c3c81851ac9cc52417"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=19c2358cca14d118ab3a762ae3a03ffdc9bf9501#19c2358cca14d118ab3a762ae3a03ffdc9bf9501"
 dependencies = [
  "hex",
  "moenarch-audio-analysis-core",
@@ -1938,7 +1938,7 @@ dependencies = [
 [[package]]
 name = "moenarch-audio-analysis-transcription"
 version = "0.2.0"
-source = "git+https://github.com/moritzbrantner/audio-analysis?rev=6a509bb62721d3f18c4776c3c81851ac9cc52417#6a509bb62721d3f18c4776c3c81851ac9cc52417"
+source = "git+https://github.com/moritzbrantner/audio-analysis?rev=19c2358cca14d118ab3a762ae3a03ffdc9bf9501#19c2358cca14d118ab3a762ae3a03ffdc9bf9501"
 dependencies = [
  "candle-core 0.10.2",
  "candle-nn 0.10.2",
@@ -2087,7 +2087,7 @@ dependencies = [
 [[package]]
 name = "moenarch-text-classification"
 version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/nlp-stack?rev=d2139d0c1234c98b250adc93347198153a7ea324#d2139d0c1234c98b250adc93347198153a7ea324"
+source = "git+https://github.com/moritzbrantner/nlp-stack?rev=abdea55466f23986ac860e5a53247118d3967fd3#abdea55466f23986ac860e5a53247118d3967fd3"
 dependencies = [
  "moenarch-model-runtime",
  "moenarch-runtime-core",
@@ -2103,7 +2103,7 @@ dependencies = [
 [[package]]
 name = "moenarch-text-core"
 version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/nlp-stack?rev=d2139d0c1234c98b250adc93347198153a7ea324#d2139d0c1234c98b250adc93347198153a7ea324"
+source = "git+https://github.com/moritzbrantner/nlp-stack?rev=abdea55466f23986ac860e5a53247118d3967fd3#abdea55466f23986ac860e5a53247118d3967fd3"
 dependencies = [
  "moenarch-media-core",
  "moenarch-runtime-core",
@@ -2117,7 +2117,7 @@ dependencies = [
 [[package]]
 name = "moenarch-text-embeddings"
 version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/nlp-stack?rev=d2139d0c1234c98b250adc93347198153a7ea324#d2139d0c1234c98b250adc93347198153a7ea324"
+source = "git+https://github.com/moritzbrantner/nlp-stack?rev=abdea55466f23986ac860e5a53247118d3967fd3#abdea55466f23986ac860e5a53247118d3967fd3"
 dependencies = [
  "candle-core 0.11.1",
  "candle-nn 0.11.1",
@@ -2139,7 +2139,7 @@ dependencies = [
 [[package]]
 name = "moenarch-text-lexical"
 version = "0.1.1"
-source = "git+https://github.com/moritzbrantner/nlp-stack?rev=d2139d0c1234c98b250adc93347198153a7ea324#d2139d0c1234c98b250adc93347198153a7ea324"
+source = "git+https://github.com/moritzbrantner/nlp-stack?rev=abdea55466f23986ac860e5a53247118d3967fd3#abdea55466f23986ac860e5a53247118d3967fd3"
 dependencies = [
  "moenarch-math-sparse-data",
  "moenarch-runtime-core",
