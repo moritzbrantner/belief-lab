@@ -30,12 +30,13 @@ export function InputFiles(props: {
   report?: ExplainReport;
   fault?: Fault;
   someOff: boolean;
-  onEdit(change: Partial<Inputs>): void;
-  onFile(file: File, field: "evidence" | "judgments"): void;
+  /** Both are undefined in the exported page, which keeps no input: its fields are disabled. */
+  onEdit: ((change: Partial<Inputs>) => void) | undefined;
+  onFile: ((file: File, field: "evidence" | "judgments") => void) | undefined;
   onAnalyze(): void;
   onShowFault(fault: Fault): void;
 }) {
-  const { t, inputs, preset, report, fault, onEdit } = props;
+  const { t, inputs, preset, report, fault, onEdit, onFile } = props;
   const problem = (field: InputField) =>
     fault?.field === field ? (
       <div className="grid justify-items-start gap-2 text-sm">
@@ -64,12 +65,12 @@ export function InputFiles(props: {
                 label={t(field)}
                 wrap="off"
                 value={inputs?.[field] ?? ""}
-                onValue={(value) => onEdit({ [field]: value })}
+                onValue={onEdit && ((value) => onEdit({ [field]: value }))}
               />
               {problem(field)}
               <FileField
                 label={t(texts[field].open)}
-                onFile={(file) => props.onFile(file, field)}
+                onFile={onFile && ((file) => onFile(file, field))}
               />
               {preset[field] ? (
                 <a
@@ -89,7 +90,7 @@ export function InputFiles(props: {
             rows={3}
             wrap="off"
             value={inputs?.settings ?? "{}"}
-            onValue={(settings) => onEdit({ settings })}
+            onValue={onEdit && ((settings) => onEdit({ settings }))}
           />
           <p className="text-sm text-muted-foreground">{t("settingsHelp")}</p>
           {problem("settings")}

@@ -236,6 +236,33 @@ test("the page links to the other labs", async ({ page }) => {
   ).toHaveAttribute("href", "https://moritzbrantner.github.io/cloth-lab/");
 });
 
+const early = [
+  ["./", "combobox", "Example", "A preference from a video", "?example=semantic-research"],
+  ["benchmarks/", "button", "Qwen3.5-4B", "", "?model=qwen3.5-4b"],
+] as const;
+for (const [address, role, name, option, query] of early) {
+  test(`a choice made before the scripts arrive is kept: ${name}`, async ({ page }) => {
+    // As on a slow connection, the page is only its HTML until its scripts are let through.
+    let deliver = () => {};
+    const late = new Promise<void>((resolve) => (deliver = resolve));
+    await page.route(/\.js$/, async (route) => {
+      await late;
+      await route.continue();
+    });
+    await page.goto(address, { waitUntil: "commit" });
+    const control = page.getByRole("main").getByRole(role, { name, exact: true });
+    // The visitor chooses at once. The control may make them wait for the scripts, but not forget.
+    const chosen = option ? control.selectOption(option) : control.click();
+    await Promise.race([chosen, expect(control).toBeDisabled()]);
+    deliver();
+    await chosen;
+    await expect(page).toHaveURL((url) => url.search === query);
+    await (option
+      ? expect(control).toHaveValue(query.split("=")[1]!)
+      : expect(control).toHaveAttribute("aria-pressed", "true"));
+  });
+}
+
 test("charts are drawn and agree with their tables", async ({ page }) => {
   await page.goto("benchmarks/");
   await expect(page.locator("main polyline")).toHaveCount(7);

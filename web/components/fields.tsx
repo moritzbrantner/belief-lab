@@ -11,7 +11,8 @@ import { Textarea } from "@moritzbrantner/ui/components/stable/textarea";
 import { type ComponentProps, type ReactNode, type Ref, useId } from "react";
 
 type Labelled = { label: string; className?: string };
-type Text = Labelled & { value: string; onValue(value: string): void };
+/** `onValue` is undefined while nothing could keep the input: the field is then disabled and takes none. */
+type Text = Labelled & { value: string; onValue: ((value: string) => void) | undefined };
 
 function Labelled({
   label,
@@ -56,7 +57,8 @@ export function SelectField({
         id={id}
         className="w-full"
         value={value}
-        onChange={(event) => onValue(event.currentTarget.value)}
+        disabled={rest.disabled || !onValue}
+        onChange={onValue && ((event) => onValue(event.currentTarget.value))}
       >
         {choices(options)}
         {groups.map(([group, members]) => (
@@ -114,7 +116,8 @@ export function TextField({
         {...rest}
         id={id}
         value={value}
-        onChange={(event) => onValue(event.currentTarget.value)}
+        disabled={rest.disabled || !onValue}
+        onChange={onValue && ((event) => onValue(event.currentTarget.value))}
       />
     </Labelled>
   );
@@ -139,7 +142,8 @@ export function AreaField({
         {...rest}
         id={id}
         value={value}
-        onChange={(event) => onValue(event.currentTarget.value)}
+        disabled={rest.disabled || !onValue}
+        onChange={onValue && ((event) => onValue(event.currentTarget.value))}
       />
     </Labelled>
   );
@@ -155,7 +159,12 @@ export function JsonField(props: Text & ComponentProps<"textarea">) {
   );
 }
 
-export function FileField({ label, className, onFile }: Labelled & { onFile(file: File): void }) {
+/** Disabled while `onFile` is undefined, as the fields above. */
+export function FileField({
+  label,
+  className,
+  onFile,
+}: Labelled & { onFile: ((file: File) => void) | undefined }) {
   const id = useId();
   return (
     <Labelled {...{ label, className, id }}>
@@ -164,11 +173,15 @@ export function FileField({ label, className, onFile }: Labelled & { onFile(file
         type="file"
         className="pointer-coarse:h-10"
         accept=".json,application/json"
-        onChange={(event) => {
-          const file = event.currentTarget.files?.[0];
-          event.currentTarget.value = "";
-          if (file) onFile(file);
-        }}
+        disabled={!onFile}
+        onChange={
+          onFile &&
+          ((event) => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = "";
+            if (file) onFile(file);
+          })
+        }
       />
     </Labelled>
   );

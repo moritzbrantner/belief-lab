@@ -11,7 +11,8 @@ import { Panel } from "./panel";
 
 const link = "inline-flex min-h-10 items-center justify-self-start underline";
 
-export function SavedModelResult({ t }: { t(key: EvidenceText): string }) {
+/** `ready` is false in the exported page, which keeps no file: the field is then disabled. */
+export function SavedModelResult({ t, ready }: { t(key: EvidenceText): string; ready: boolean }) {
   const [shown, setShown] = useState("");
   const read = async (file: File) => {
     try {
@@ -39,7 +40,7 @@ export function SavedModelResult({ t }: { t(key: EvidenceText): string }) {
         <FileField
           label={t("modelResult")}
           className="max-w-md"
-          onFile={(file) => void read(file)}
+          onFile={ready ? (file) => void read(file) : undefined}
         />
         {shown ? <Json id="model-result" value={shown} /> : null}
       </Details>
