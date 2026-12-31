@@ -32,9 +32,15 @@ function browserStorage(): Storage {
       return await new Promise<T>((resolve, reject) => {
         const transaction = database.transaction(store, mode);
         const request = action(transaction.objectStore(store));
+        // Every transaction ends in exactly one of these two. A failed request and a failed
+        // commit (a full disk, for example) both end in `abort`. The `error` event that a
+        // failed request sends first comes before the transaction knows its error.
         transaction.oncomplete = () => resolve(request.result);
-        transaction.onerror = () => reject(transaction.error);
-        transaction.onabort = () => reject(transaction.error);
+        transaction.onabort = () =>
+          reject(
+            transaction.error ??
+              new DOMException("The browser stopped saving without giving a reason.", "AbortError"),
+          );
       });
     } finally {
       database.close();

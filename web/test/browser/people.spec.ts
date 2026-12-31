@@ -441,6 +441,28 @@ test("text typed into the editors is refused when Rust refuses it", async ({ pag
   }
 });
 
+test("a save the browser aborts is reported instead of looking saved", async ({ page }) => {
+  await open(page);
+  await savedInBrowser(page, "Two-person example");
+  // A really aborted write. A full disk ends one the same way.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (
+      this: IDBObjectStore,
+      ...item: Parameters<typeof put>
+    ) {
+      const request = put.apply(this, item);
+      this.transaction.abort();
+      return request;
+    };
+  });
+  await button(page, "Compare positions").click();
+  await expect(status(page)).toHaveText(
+    "Saved state may be stale: The browser stopped saving without giving a reason.",
+  );
+  await expect(status(page)).toHaveAttribute("data-error", "true");
+});
+
 test("investigations stay separate, survive a restart and can be deleted", async ({
   page,
   context,
