@@ -35,8 +35,9 @@ const faultyInput: Record<string, InputField> = {
 };
 
 export function Evidence({ examples }: { examples: Example[] }) {
+  // The exported page is the fallback. Nothing keeps input there, so it gets no way to take any.
   return (
-    <Suspense fallback={<EvidenceView examples={examples} choice={{}} choose={() => {}} />}>
+    <Suspense fallback={<EvidenceView examples={examples} choice={{}} choose={undefined} />}>
       <LinkedEvidence examples={examples} />
     </Suspense>
   );
@@ -84,7 +85,8 @@ function exampleOptions(examples: Example[], language: Language) {
 function EvidenceView(props: {
   examples: Example[];
   choice: Choice;
-  choose(choice: Choice): void;
+  /** Undefined in the exported page, which React replaces: every control there is disabled. */
+  choose: ((choice: Choice) => void) | undefined;
 }) {
   const { examples, choice, choose } = props;
   const language = useLanguage();
@@ -180,7 +182,7 @@ function EvidenceView(props: {
   return (
     <PageContent>
       <Heading title={t("title")} description={t("intro")}>
-        <LanguageSelect language={language} label={t("language")} />
+        <LanguageSelect language={language} label={t("language")} disabled={!choose} />
       </Heading>
 
       <Panel name={t("example")}>
@@ -188,14 +190,14 @@ function EvidenceView(props: {
           <SelectField
             label={t("example")}
             value={example.id}
-            onValue={(id) => choose({ example: id })}
+            onValue={choose && ((id) => choose({ example: id }))}
             {...exampleOptions(examples, language)}
           />
           {example.presets.length > 1 ? (
             <SelectField
               label={t("preset")}
               value={preset.id}
-              onValue={(run) => choose({ example: example.id, run })}
+              onValue={choose && ((run) => choose({ example: example.id, run }))}
               options={example.presets.map(({ id }) => [id, words[language].runs[id] ?? id])}
             />
           ) : null}
@@ -212,6 +214,7 @@ function EvidenceView(props: {
           <Button
             variant={unloaded ? "default" : "outline"}
             className="min-h-10"
+            disabled={!choose}
             onClick={() => void open(preset)}
           >
             {t(unloaded ? "retry" : "load")}
@@ -240,13 +243,13 @@ function EvidenceView(props: {
         report={shown?.report}
         fault={fault}
         someOff={off.size > 0}
-        onEdit={edit}
-        onFile={(file, field) => void readFile(file, field)}
+        onEdit={choose && edit}
+        onFile={choose && ((file, field) => void readFile(file, field))}
         onAnalyze={() => inputs && analyze(inputs)}
         onShowFault={showFault}
       />
 
-      <SavedModelResult t={t} />
+      <SavedModelResult t={t} ready={!!choose} />
       <p className="max-w-prose text-sm text-muted-foreground">{t("footer")}</p>
     </PageContent>
   );

@@ -22,8 +22,9 @@ const number = new Intl.NumberFormat("en");
 const repository = "https://github.com/moritzbrantner/belief-lab/blob/main";
 
 export function Benchmarks() {
+  // The exported page is the fallback. Nothing keeps a choice there, so it gets no way to take one.
   return (
-    <Suspense fallback={<BenchmarksView show={() => {}} />}>
+    <Suspense fallback={<BenchmarksView show={undefined} />}>
       <LinkedBenchmarks />
     </Suspense>
   );
@@ -34,7 +35,12 @@ function LinkedBenchmarks() {
   return <BenchmarksView id={query.get("model")} show={(model) => setQuery({ model }, "push")} />;
 }
 
-function BenchmarksView({ id, show }: { id?: string | null; show(id: string | undefined): void }) {
+function BenchmarksView(props: {
+  id?: string | null;
+  /** Undefined while nothing could keep a choice: the buttons are then disabled. */
+  show: ((id: string | undefined) => void) | undefined;
+}) {
+  const { id, show } = props;
   const { models } = stanceRun;
   const model = models.find((entry) => entry.id === id) ?? models[0]!;
   return (
@@ -52,7 +58,8 @@ function BenchmarksView({ id, show }: { id?: string | null; show(id: string | un
               variant={entry === model ? "default" : "outline"}
               className="min-h-10"
               aria-pressed={entry === model}
-              onClick={() => show(entry === models[0] ? undefined : entry.id)}
+              disabled={!show}
+              onClick={show && (() => show(entry === models[0] ? undefined : entry.id))}
             >
               {entry.name}
             </Button>
